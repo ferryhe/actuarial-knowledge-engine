@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "schema": {
+    "path": "input/schema.md",
+    "sha256": "4d3ba665a11947bbfe3c24c746e5299162f1dfb0a2f7933475cc668933f50bd2"
+  },
+  "records": {
+    "path": "input/records.jsonl",
+    "sha256": "adbf78300b71c7defb26113bb93b1304e75a6fcaf1b57a4fddfa451f4349a73e"
+  },
+  "sources": {
+    "path": "input/sources.jsonl",
+    "sha256": "8686c9324d25a5c230b1bbdc524bd0e5fd5f1c9132e65c9546d1e04ed826cf70"
+  },
+  "reconciliation": {
+    "path": "input/reconciliation.json",
+    "sha256": "c80f1de569c70a5467794461c5c246e4f907d6ccec6e5c5a1e69cb4adee5cd78"
+  },
+  "scope": {
+    "kbId": "climate",
+    "inputRevision": "synthetic-pilot",
+    "inputRoot": "76a7465ef4056372f29cc557d1ea3709ec2a43616f3b792897e36c8b310bfb33",
+    "cutoff": {
+      "kind": "edition",
+      "ref": "demo-2026"
+    },
+    "asOf": "2026-12-01",
+    "visibility": [
+      "public"
+    ],
+    "tools": [
+      "read-evidence"
+    ],
+    "outbound": []
+  },
+  "trustedScope": {
+    "kbId": "climate",
+    "inputRevision": "synthetic-pilot",
+    "inputRoot": "76a7465ef4056372f29cc557d1ea3709ec2a43616f3b792897e36c8b310bfb33",
+    "cutoff": {
+      "kind": "edition",
+      "ref": "demo-2026"
+    },
+    "asOf": "2026-12-01",
+    "visibility": [
+      "public"
+    ],
+    "tools": [
+      "read-evidence"
+    ],
+    "outbound": []
+  },
+  "limits": {
+    "maxPartBytes": 212,
+    "maxBatchBytes": 450
+  },
+  "provider": {
+    "model": "claude-sonnet-4-6",
+    "budget": {
+      "timeoutMs": 3000,
+      "maxOutputTokens": 4000,
+      "maxTotalTokens": 24000,
+      "maxCostNanoUsd": 0
+    },
+    "metering": {
+      "inputTokenCeiling": 20000,
+      "nanoUsdPerToken": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite5m": 0,
+        "cacheWrite1h": 0
+      }
+    },
+    "replay": {
+      "path": "input/replay.json",
+      "sha256": "7e0356b3bad2594d493ff2c41bd6b36f69cdeb547ed3b567a3ebc7a4efc31973"
+    }
+  }
+}
