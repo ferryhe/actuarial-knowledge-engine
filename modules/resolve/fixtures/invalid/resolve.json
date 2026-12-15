@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "scope": {
+    "kbId": "climate",
+    "inputRevision": "resolve-fixture",
+    "inputRoot": "533af95f5960d8f4df4bd57e7a715d7297d2d4862849a689520fb1418006b888",
+    "cutoff": {
+      "kind": "history",
+      "through": "2026-12-31"
+    },
+    "asOf": "2026-12-31",
+    "visibility": [
+      "public"
+    ],
+    "tools": [
+      "read-evidence"
+    ],
+    "outbound": []
+  },
+  "trustedScope": {
+    "kbId": "climate",
+    "inputRevision": "resolve-fixture",
+    "inputRoot": "533af95f5960d8f4df4bd57e7a715d7297d2d4862849a689520fb1418006b888",
+    "cutoff": {
+      "kind": "history",
+      "through": "2026-12-31"
+    },
+    "asOf": "2026-12-31",
+    "visibility": [
+      "public"
+    ],
+    "tools": [
+      "read-evidence"
+    ],
+    "outbound": []
+  },
+  "extract": {
+    "directory": "../extract",
+    "contentDigest": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "approval": {
+    "schema": {
+      "path": "../input/schema.md",
+      "sha256": "99fd1fb1b4218ea50235a223b287e571371e78e0efd2dfdd50bddb28d3cae099"
+    },
+    "records": {
+      "path": "../input/records.jsonl",
+      "sha256": "5ace25a4e46f3630d5db7882788b7567c93eddac677c92da35fc50c67729ac83"
+    },
+    "sources": {
+      "path": "../input/sources.jsonl",
+      "sha256": "c6dbafcf3a425d1dd3ea688890a47fcf9a8c4abee2e7e6538e4bd0dcdded9b7c"
+    },
+    "groups": {
+      "path": "../input/event-groups.jsonl",
+      "sha256": "e0b5f598488d6b8d2822b027d83606ea00a85ab672f1e86831b43fdfc77f7f28"
+    },
+    "reconciliation": {
+      "path": "../input/reconciliation.json",
+      "sha256": "2bab8ad99b4bbcec8d42ea61a9c254246ef1c5cd732834ca7983e2449668f904"
+    },
+    "anchors": {
+      "path": "../input/anchors.json",
+      "sha256": "8669d6b6a0b13b538d44ceb0254f3be2f0d8abbf974db279b02ce25da720644d"
+    }
+  },
+  "limits": {
+    "maxQuestions": 5,
+    "maxSpend": 100
+  }
+}
