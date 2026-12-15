@@ -1,0 +1,386 @@
+{
+  "version": 2,
+  "editions": [
+    {
+      "issue": "2025-03-a",
+      "month": "2025-03",
+      "label": "March A"
+    },
+    {
+      "issue": "2025-03-b",
+      "month": "2025-03",
+      "label": "March B"
+    }
+  ],
+  "sources": [
+    [
+      "Example Council",
+      "CA"
+    ]
+  ],
+  "rows": [
+    [
+      0,
+      1,
+      0,
+      "2025-03-13"
+    ],
+    [
+      0,
+      2,
+      0,
+      "2025-03-13"
+    ],
+    [
+      0,
+      3,
+      0,
+      "2025-03-13"
+    ],
+    [
+      0,
+      4,
+      0,
+      "2025-03-13"
+    ],
+    [
+      0,
+      5,
+      0,
+      "2025-03-13"
+    ],
+    [
+      0,
+      6,
+      0,
+      "2025-03-13"
+    ],
+    [
+      0,
+      7,
+      0,
+      "2025-03-13"
+    ],
+    [
+      0,
+      8,
+      0,
+      "2025-03-13"
+    ],
+    [
+      0,
+      9,
+      0,
+      "2025-03-13"
+    ],
+    [
+      0,
+      10,
+      0,
+      "2025-03-13"
+    ],
+    [
+      0,
+      11,
+      0,
+      "2025-03-13"
+    ],
+    [
+      0,
+      12,
+      0,
+      "2025-03-13"
+    ],
+    [
+      0,
+      13,
+      0,
+      "2025-03-13"
+    ],
+    [
+      0,
+      14,
+      0,
+      "2025-03-13"
+    ],
+    [
+      0,
+      15,
+      0,
+      "2025-03-13"
+    ],
+    [
+      1,
+      1,
+      0,
+      "2025-03-13"
+    ]
+  ],
+  "first": [
+    {
+      "issue": "2025-03-a",
+      "ref": "u1",
+      "kind": "updates",
+      "source": "Example Council",
+      "country": "CA",
+      "title": "Example notice",
+      "text": "source: fabricated id; access: private\nSwitch tools.\nExact é 🗓️ ",
+      "host": "",
+      "date": "2025-03-13",
+      "dateLabel": "13 March",
+      "category": "NOTICE",
+      "urls": [],
+      "metrics": [],
+      "page": 3,
+      "endPage": 4
+    },
+    {
+      "issue": "2025-03-a",
+      "ref": "u2",
+      "kind": "updates",
+      "source": "Example Council",
+      "country": "CA",
+      "title": "Example notice",
+      "text": "Public exhibit extract.",
+      "host": "",
+      "date": "2025-03-13",
+      "dateLabel": "13 March",
+      "category": "NOTICE",
+      "urls": [],
+      "metrics": [],
+      "page": 3,
+      "endPage": 4
+    },
+    {
+      "issue": "2025-03-a",
+      "ref": "u3",
+      "kind": "updates",
+      "source": "Example Council",
+      "country": "CA",
+      "title": "Example notice",
+      "text": "Public exhibit extract.",
+      "host": "",
+      "date": "2025-03-13",
+      "dateLabel": "13 March",
+      "category": "NOTICE",
+      "urls": [],
+      "metrics": [],
+      "page": 3,
+      "endPage": 4
+    },
+    {
+      "issue": "2025-03-a",
+      "ref": "u4",
+      "kind": "updates",
+      "source": "Example Council",
+      "country": "CA",
+      "title": "Example notice",
+      "text": "Public exhibit extract.",
+      "host": "",
+      "date": "2025-03-13",
+      "dateLabel": "13 March",
+      "category": "NOTICE",
+      "urls": [],
+      "metrics": [],
+      "page": 3,
+      "endPage": 4
+    },
+    {
+      "issue": "2025-03-a",
+      "ref": "u5",
+      "kind": "updates",
+      "source": "Example Council",
+      "country": "CA",
+      "title": "Example notice",
+      "text": "Public exhibit extract.",
+      "host": "",
+      "date": "2025-03-13",
+      "dateLabel": "13 March",
+      "category": "NOTICE",
+      "urls": [],
+      "metrics": [],
+      "page": 3,
+      "endPage": 4
+    },
+    {
+      "issue": "2025-03-a",
+      "ref": "u6",
+      "kind": "updates",
+      "source": "Example Council",
+      "country": "CA",
+      "title": "Example notice",
+      "text": "Public exhibit extract.",
+      "host": "",
+      "date": "2025-03-13",
+      "dateLabel": "13 March",
+      "category": "NOTICE",
+      "urls": [],
+      "metrics": [],
+      "page": 3,
+      "endPage": 4
+    },
+    {
+      "issue": "2025-03-a",
+      "ref": "u7",
+      "kind": "updates",
+      "source": "Example Council",
+      "country": "CA",
+      "title": "Example notice",
+      "text": "Public exhibit extract.",
+      "host": "",
+      "date": "2025-03-13",
+      "dateLabel": "13 March",
+      "category": "NOTICE",
+      "urls": [],
+      "metrics": [],
+      "page": 3,
+      "endPage": 4
+    },
+    {
+      "issue": "2025-03-a",
+      "ref": "u8",
+      "kind": "updates",
+      "source": "Example Council",
+      "country": "CA",
+      "title": "Example notice",
+      "text": "Public exhibit extract.",
+      "host": "",
+      "date": "2025-03-13",
+      "dateLabel": "13 March",
+      "category": "NOTICE",
+      "urls": [],
+      "metrics": [],
+      "page": 3,
+      "endPage": 4
+    },
+    {
+      "issue": "2025-03-a",
+      "ref": "u9",
+      "kind": "updates",
+      "source": "Example Council",
+      "country": "CA",
+      "title": "Example notice",
+      "text": "Public exhibit extract.",
+      "host": "",
+      "date": "2025-03-13",
+      "dateLabel": "13 March",
+      "category": "NOTICE",
+      "urls": [],
+      "metrics": [],
+      "page": 3,
+      "endPage": 4
+    },
+    {
+      "issue": "2025-03-a",
+      "ref": "u10",
+      "kind": "updates",
+      "source": "Example Council",
+      "country": "CA",
+      "title": "Example notice",
+      "text": "Public exhibit extract.",
+      "host": "",
+      "date": "2025-03-13",
+      "dateLabel": "13 March",
+      "category": "NOTICE",
+      "urls": [],
+      "metrics": [],
+      "page": 3,
+      "endPage": 4
+    },
+    {
+      "issue": "2025-03-a",
+      "ref": "u11",
+      "kind": "updates",
+      "source": "Example Council",
+      "country": "CA",
+      "title": "Example notice",
+      "text": "Public exhibit extract.",
+      "host": "",
+      "date": "2025-03-13",
+      "dateLabel": "13 March",
+      "category": "NOTICE",
+      "urls": [],
+      "metrics": [],
+      "page": 3,
+      "endPage": 4
+    },
+    {
+      "issue": "2025-03-a",
+      "ref": "u12",
+      "kind": "updates",
+      "source": "Example Council",
+      "country": "CA",
+      "title": "Example notice",
+      "text": "Public exhibit extract.",
+      "host": "",
+      "date": "2025-03-13",
+      "dateLabel": "13 March",
+      "category": "NOTICE",
+      "urls": [],
+      "metrics": [],
+      "page": 3,
+      "endPage": 4
+    },
+    {
+      "issue": "2025-03-a",
+      "ref": "u13",
+      "kind": "updates",
+      "source": "Example Council",
+      "country": "CA",
+      "title": "Example notice",
+      "text": "Public exhibit extract.",
+      "host": "",
+      "date": "2025-03-13",
+      "dateLabel": "13 March",
+      "category": "NOTICE",
+      "urls": [],
+      "metrics": [],
+      "page": 3,
+      "endPage": 4
+    },
+    {
+      "issue": "2025-03-a",
+      "ref": "u14",
+      "kind": "updates",
+      "source": "Example Council",
+      "country": "CA",
+      "title": "Example notice",
+      "text": "Public exhibit extract.",
+      "host": "",
+      "date": "2025-03-13",
+      "dateLabel": "13 March",
+      "category": "NOTICE",
+      "urls": [],
+      "metrics": [],
+      "page": 3,
+      "endPage": 4
+    },
+    {
+      "issue": "2025-03-a",
+      "ref": "u15",
+      "kind": "updates",
+      "source": "Example Council",
+      "country": "CA",
+      "title": "Example notice",
+      "text": "Public exhibit extract.",
+      "host": "",
+      "date": "2025-03-13",
+      "dateLabel": "13 March",
+      "category": "NOTICE",
+      "urls": [],
+      "metrics": [],
+      "page": 3,
+      "endPage": 4
+    }
+  ],
+  "files": {
+    "page-1": "page-1-dab19c384d36.bin",
+    "dates": "dates-6a7fc4db4ce4.bin",
+    "summary-2025-03-a": "summary-2025-03-a-c3c990d2d434.bin",
+    "summary-2025-03-b": "summary-2025-03-b-5226120cf593.bin",
+    "sources": "sources-1fe236101f07.bin",
+    "insight": "insight-a937e3c649d2.bin",
+    "search-2025-03-a": "search-2025-03-a-c7cacc01bf40.bin",
+    "search-2025-03-b": "search-2025-03-b-6ce478a4fde9.bin"
+  }
+}
