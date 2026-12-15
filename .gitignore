@@ -1,0 +1,16 @@
+node_modules/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+data/
+inputs/
+reports/
+private/
+transcripts/
+secrets/
+.env
+.env.*
+*.pem
+*.key
