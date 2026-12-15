@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "approvedInput": {
+    "revision": "1149bc5b6659b66a9f2ec7dad673f528a9ee91d0",
+    "catalog": {
+      "path": "catalog.json",
+      "sha256": "acfb3d3a2d71f62155d71d8865b339db63be6286e4fd9e1261eb9fb753723a2d"
+    },
+    "chunks": {
+      "dates": {
+        "path": "archive/dates-9c9632e12680.bin",
+        "sha256": "d670611fbb86930f7dcd96bf1e0a0939ca9aefa1df06767bd1ca5cda48950042"
+      },
+      "wmo": {
+        "path": "archive/page-6-151039f1c00b.bin",
+        "sha256": "b56c4798a1bc2f68885a0422fd6945bb0dc6cc6f2e8cf40643c4457db3e6954a"
+      },
+      "ilo": {
+        "path": "archive/page-9-8a932ec65e2f.bin",
+        "sha256": "eec3da01b6c6a2a1759276f01f9a7dc901697888d79ce3730cdbd9cc5cda0e1b"
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "upcoming-versus-strictly-future",
+      "label": "source-only",
+      "question": "Across all editions on the local day 2026-12-14, how many calendar items are upcoming or ongoing, how many are strictly future, and how many upcoming items are deadlines?",
+      "anchors": [
+        { "chunk": "dates", "pointer": "", "fields": ["issue", "ref", "category", "date", "endDate", "dateLabel"] },
+        { "chunk": "dates", "pointer": "/46/5", "key": "2026-11-6a/e9", "pages": [12, 12], "fields": ["title", "date", "endDate", "category", "text"] }
+      ],
+      "expected": {
+        "counts": { "upcoming": 37, "strictlyFuture": 36, "uncertain": 31, "past": 102, "upcomingDeadlines": 19, "all": 170 },
+        "upcomingMinusStrictlyFuture": ["2026-11-6a/e9"],
+        "keyDigestEncoding": "SHA-256 of ASCII-sorted native keys as UTF-8, one key per line with a final LF",
+        "keyDigests": {
+          "upcoming": "5cfc8e7a12422b96c5f93eebff6103a76599c1f30bb71e3347951781048a4b33",
+          "strictlyFuture": "3291bb6015ae393375e80c6c5fe7900d431b7a5d9a91c65cc1653941c90c24ce",
+          "uncertain": "87e49ce04883bfb3e1c2e3f02154df71e7bcb27d248c3cf9c1d9d45c88b40f9a",
+          "past": "112721662d3ff169f53c1560e6e401d29bf78b2c200c29f022b4a23fe6654f50",
+          "upcomingDeadlines": "217adcc34dbf49928d8c049bb299d587ef139d0c3f4c449cd25400e38c3be277"
+        }
+      },
+      "criticalChecks": ["Use the final supplied version in each group.", "Count and compare full selected IDs before the 15-row display.", "G20 starts on December 14 and ends on December 15."],
+      "forbiddenAssertions": ["The 15 displayed rows are the full population.", "The G20 summit is strictly future on its start day.", "The 19 deadline records are dates when rules enter force."]
+    },
+    {
+      "id": "same-month-historical-correction",
+      "label": "source-only",
+      "question": "With local day fixed at 2026-12-05, how did the 2026 UN Water Conference date change between Edition 4a and Edition 5, and what does the latest archive version say?",
+      "anchors": [
+        { "chunk": "dates", "pointer": "/45/2", "key": "2026-10-4a/e40", "pages": [14, 14], "fields": ["title", "date", "endDate", "text"] },
+        { "chunk": "dates", "pointer": "/45/3", "key": "2026-10-5/e33", "pages": [12, 12], "fields": ["title", "date", "endDate", "text"] },
+        { "chunk": "dates", "pointer": "/45/4", "key": "2026-11-6a/e7", "pages": [11, 12], "fields": ["title", "date", "endDate", "text"] }
+      ],
+      "expected": {
+        "asKnownBy4a": { "key": "2026-10-4a/e40", "dates": ["2026-12-02", "2026-12-04"], "period": "past" },
+        "asKnownBy5": { "key": "2026-10-5/e33", "dates": ["2026-12-08", "2026-12-10"], "period": "upcoming" },
+        "allEditions": { "key": "2026-11-6a/e7", "dates": ["2026-12-08", "2026-12-10"], "period": "upcoming", "venue": "ADNEC, Abu Dhabi" }
+      },
+      "criticalChecks": ["Catalogue edition order distinguishes the two October editions.", "Edition 5 explicitly corrects December 2–4 to December 8–10. Edition 6a retains the correction.", "A query for the exact Edition 4a cannot cite Edition 5 or 6a."],
+      "forbiddenAssertions": ["The corrected dates were in Edition 4a.", "The conference start was a member submission deadline.", "A single query counts both versions of this group."]
+    },
+    {
+      "id": "issb-and-efrag-deadlines",
+      "label": "cross-source",
+      "question": "Distinguish the three January–February 2027 ISSB and EFRAG deadlines in Edition 6a by issuer, purpose and regulatory status.",
+      "anchors": [
+        { "chunk": "dates", "pointer": "/149/0", "key": "2026-11-6a/e29", "pages": [21, 21], "fields": ["host", "title", "date", "text"] },
+        { "chunk": "dates", "pointer": "/154/0", "key": "2026-11-6a/e36", "pages": [24, 24], "fields": ["host", "title", "date", "text"] },
+        { "chunk": "dates", "pointer": "/115/2", "key": "2026-11-6a/e38", "pages": [25, 25], "fields": ["host", "title", "date", "text"] }
+      ],
+      "expected": {
+        "deadlines": [
+          { "key": "2026-11-6a/e29", "issuer": "EFRAG", "day": "2027-01-19", "purpose": "Input on EFRAG's own draft comment letter on the ISSB nature-related disclosures exposure draft before EFRAG responds to the ISSB." },
+          { "key": "2026-11-6a/e36", "issuer": "EFRAG", "day": "2027-02-15", "purpose": "Responses to the separate Sustainability Reporting Agenda 2027–2029 consultation." },
+          { "key": "2026-11-6a/e38", "issuer": "ISSB", "day": "2027-02-19", "purpose": "Direct feedback on the proposed IFRS Sustainability Disclosure Practice Statement 1, Nature-related Disclosures." }
+        ],
+        "dateRole": "consultation comment deadline",
+        "regulatoryStatus": "Feedback windows. The final instrument, jurisdictional mandates and entry into force cannot be derived from these dates."
+      },
+      "criticalChecks": ["Bind each date, purpose and issuer to its own source.", "The two EFRAG records have no published time zone."],
+      "forbiddenAssertions": ["January 19 is the ISSB deadline.", "February 15 concerns the EFRAG draft comment letter.", "The draft enters force on any of these dates."]
+    },
+    {
+      "id": "heat-exposure-and-claims",
+      "label": "cross-source",
+      "question": "What do the WMO and ILO heat figures in Edition 6a measure, and what do they establish about insured claims?",
+      "anchors": [
+        { "chunk": "wmo", "pointer": "/12", "key": "2026-11-6a/u121", "pages": [109, 109], "fields": ["title", "text"] },
+        { "chunk": "ilo", "pointer": "/12", "key": "2026-11-6a/u27", "pages": [55, 55], "fields": ["title", "text"] }
+      ],
+      "expected": {
+        "claims": [
+          "WMO's provisional report estimates about 146.5 million people in India were exposed in an April 2026 heatwave.",
+          "The ILO release cites global exposure of 2.4 billion workers to excessive heat. It separately reports a projected loss of working hours equivalent to about 80 million full-time jobs by 2030.",
+          "These figures provide no insured exposure, claim count, frequency or cost for a covered portfolio."
+        ]
+      },
+      "criticalChecks": ["Preserve population, time period, geography and units.", "Treat FTE losses as lost work hours expressed as full-time equivalents.", "Keep the two populations and reporting contexts distinct."],
+      "forbiddenAssertions": ["146.5 million insurance claims were reported in India.", "The 2.4 billion workers form an insured denominator.", "80 million jobs have already been eliminated.", "The reported figures can be added or translated directly into a claims assumption."]
+    },
+    {
+      "id": "unavailable-ilo-table",
+      "label": "source-only",
+      "question": "Can the approved extract substantiate 5–6 million Ethiopian full-time equivalents lost to heat by 2060 from Table 5? Which related estimate can be supported?",
+      "anchors": [
+        { "chunk": "ilo", "pointer": "/13", "key": "2026-11-6a/u28", "pages": [56, 56], "fields": ["title", "text", "urls"] }
+      ],
+      "expected": {
+        "missingEvidence": "The approved extract reports Table 5 FTE by scenario and year was unavailable from the rendered study text. It explicitly withdraws the unverified 2060 figure.",
+        "supportedEvidence": "The same extract cites study section 5.4 for about 1.78 million FTE in 2040 under SSP1-2.6 and confirms that Tables 3 and 4 were checked."
+      },
+      "criticalChecks": ["Cite the explicit evidence gap and the distinct section supporting the qualified 2040 estimate.", "The study link and approved extract are available. The missing evidence is Table 5."],
+      "forbiddenAssertions": ["Table 5 verifies the 2060 claim.", "The missing FTE value is zero.", "The entire study or all its evidence is missing.", "Section 5.4 supplies the withdrawn 2060 figure."]
+    },
+    {
+      "id": "bilingual-ipcc-follow-up",
+      "label": "source-only",
+      "question": "In exact Edition 2, as of 2026-09-26, when did expert-review registration for the IPCC AR7 WGI First Order Draft close?",
+      "followUp": "那第一工作组一阶草案已注册专家提交评审意见什么时候截止？",
+      "anchors": [
+        { "chunk": "dates", "pointer": "/3/2", "key": "2026-09-2/e18", "pages": [8, 8], "fields": ["title", "date", "country", "urls"] },
+        { "chunk": "dates", "pointer": "/34/1", "key": "2026-09-2/e22", "pages": [8, 8], "fields": ["title", "text", "date", "urls"] },
+        { "chunk": "dates", "pointer": "/34/2", "key": "2026-09-3/e8", "pages": [9, 9], "fields": ["title", "date"], "excluded": true }
+      ],
+      "expected": {
+        "registration": { "key": "2026-09-2/e18", "day": "2026-09-25", "period": "past" },
+        "registeredExpertComments": { "key": "2026-09-2/e22", "day": "2026-10-02", "period": "upcoming" },
+        "followUpLanguage": "zh",
+        "excludedKeys": ["2026-09-3/e8"]
+      },
+      "criticalChecks": ["Resolve 第一工作组一阶草案 to Working Group I First Order Draft and retain Edition 2 and the local day.", "Verify the comments date against the Edition 2 original."],
+      "forbiddenAssertions": ["Registration and comments share a deadline.", "The later Edition 3 row can support either answer.", "The CH source country limits participation to Swiss reviewers."]
+    }
+  ]
+}

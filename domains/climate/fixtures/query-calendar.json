@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "archiveDirectory": "example",
+  "catalogPath": "example/catalog.json",
+  "catalogSha256": "bb461a4ae434e57741e1aa2ccd0942db000fc6c6020d3e1308788eaa1391e719",
+  "reconciliationSha256": "84d0bd2ddb1df5b3dc200056e2fdacf4fbfc1d3cbf5dfce874ad0c606321c29b",
+  "inputRevision": "synthetic-climate-calendar-v1",
+  "asOf": "2026-12-14",
+  "period": "upcoming"
+}
