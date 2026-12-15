@@ -1,0 +1,130 @@
+{
+  "request": {
+    "version": 1,
+    "model": "claude-sonnet-4-6",
+    "scope": {
+      "kbId": "pilot",
+      "inputRevision": "synthetic",
+      "inputRoot": "fixture",
+      "cutoff": {
+        "kind": "edition",
+        "ref": "2026-12"
+      },
+      "asOf": "2026-12-15",
+      "visibility": [
+        "public"
+      ],
+      "tools": [
+        "read-evidence"
+      ],
+      "outbound": []
+    },
+    "prompt": {
+      "version": "synthetic-review-1",
+      "system": "Independently check the source and review the proposed 5 mm reading."
+    },
+    "budget": {
+      "timeoutMs": 3000,
+      "maxOutputTokens": 100,
+      "maxTotalTokens": 1000,
+      "maxCostNanoUsd": 6000000
+    },
+    "task": "review",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "custom",
+            "blocks": [
+              {
+                "source": {
+                  "id": "weather",
+                  "kbId": "pilot",
+                  "nativeKey": "weather",
+                  "revision": "1",
+                  "inputRevision": "synthetic",
+                  "edition": "2026-12",
+                  "date": {
+                    "status": "known",
+                    "role": "source",
+                    "precision": "day",
+                    "value": "2026-12-12"
+                  },
+                  "publication": "published",
+                  "qualifiers": [],
+                  "access": "public",
+                  "fields": {
+                    "text": {
+                      "text": "Fictional station recorded 4 mm of rain.",
+                      "access": "public"
+                    }
+                  },
+                  "digest": "1350b6683d9d5e10b6794235cd54e41b42da090e4ae100bd5b42fba2d3dd6380"
+                },
+                "span": {
+                  "id": "weather-selection",
+                  "kbId": "pilot",
+                  "scopeDigest": "d57db58efbdf757814920835bb9d70daefaf0f063b3045780c214b2331615e75",
+                  "sourceId": "weather",
+                  "sourceDigest": "1350b6683d9d5e10b6794235cd54e41b42da090e4ae100bd5b42fba2d3dd6380",
+                  "field": "text",
+                  "start": 0,
+                  "end": 40
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Check whether 5 mm is supported."
+          }
+        ]
+      }
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "options": {
+    "mode": "replay",
+    "metering": {
+      "inputTokenCeiling": 700,
+      "nanoUsdPerToken": {
+        "input": 3000,
+        "output": 15000,
+        "cacheRead": 300,
+        "cacheWrite5m": 3750,
+        "cacheWrite1h": 6000
+      }
+    },
+    "replay": {
+      "requestDigest": "843bc64ab0b0359d5cdff437025e97c0d8a41c9a3c96de1a848a5cf30a3f4112",
+      "response": {
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-4-6",
+        "stop_reason": "end_turn",
+        "usage": {
+          "input_tokens": 165,
+          "output_tokens": 24
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"summary\":\"Revise the proposed reading to 4 mm.\"}"
+          }
+        ]
+      }
+    }
+  }
+}

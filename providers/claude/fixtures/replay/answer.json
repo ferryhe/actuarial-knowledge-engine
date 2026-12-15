@@ -1,0 +1,272 @@
+{
+  "request": {
+    "version": 1,
+    "model": "claude-sonnet-4-6",
+    "scope": {
+      "kbId": "pilot",
+      "inputRevision": "synthetic",
+      "inputRoot": "fixture",
+      "cutoff": {
+        "kind": "edition",
+        "ref": "2026-12"
+      },
+      "asOf": "2026-12-15",
+      "visibility": [
+        "public"
+      ],
+      "tools": [
+        "read-evidence"
+      ],
+      "outbound": []
+    },
+    "prompt": {
+      "version": "synthetic-answer-1",
+      "system": "Answer using native citations from the supplied sample."
+    },
+    "budget": {
+      "timeoutMs": 3000,
+      "maxOutputTokens": 100,
+      "maxTotalTokens": 1000,
+      "maxCostNanoUsd": 6000000
+    },
+    "task": "answer",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "plain",
+            "blocks": [
+              {
+                "source": {
+                  "id": "first",
+                  "kbId": "pilot",
+                  "nativeKey": "first",
+                  "revision": "1",
+                  "inputRevision": "synthetic",
+                  "edition": "2026-12",
+                  "date": {
+                    "status": "known",
+                    "role": "source",
+                    "precision": "day",
+                    "value": "2026-12-12"
+                  },
+                  "publication": "published",
+                  "qualifiers": [],
+                  "access": "public",
+                  "fields": {
+                    "text": {
+                      "text": "前:甲🙂甲🙂",
+                      "access": "public"
+                    }
+                  },
+                  "digest": "cd1b8a38c56ea24b07098ef889bc6384d06c1d420ce723fae7f5974843ad04d9"
+                },
+                "span": {
+                  "id": "first-selection",
+                  "kbId": "pilot",
+                  "scopeDigest": "d57db58efbdf757814920835bb9d70daefaf0f063b3045780c214b2331615e75",
+                  "sourceId": "first",
+                  "sourceDigest": "cd1b8a38c56ea24b07098ef889bc6384d06c1d420ce723fae7f5974843ad04d9",
+                  "field": "text",
+                  "start": 4,
+                  "end": 18
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Read the sample."
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "Ready."
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "plain",
+            "blocks": [
+              {
+                "source": {
+                  "id": "second",
+                  "kbId": "pilot",
+                  "nativeKey": "second",
+                  "revision": "1",
+                  "inputRevision": "synthetic",
+                  "edition": "2026-12",
+                  "date": {
+                    "status": "known",
+                    "role": "source",
+                    "precision": "day",
+                    "value": "2026-12-12"
+                  },
+                  "publication": "published",
+                  "qualifiers": [],
+                  "access": "public",
+                  "fields": {
+                    "text": {
+                      "text": "略:甲🙂甲🙂",
+                      "access": "public"
+                    }
+                  },
+                  "digest": "20da7ceecde2fa6f58d1a105626ca2f6d247c9ae7ad2261606bf62c2a7c4dd77"
+                },
+                "span": {
+                  "id": "second-selection",
+                  "kbId": "pilot",
+                  "scopeDigest": "d57db58efbdf757814920835bb9d70daefaf0f063b3045780c214b2331615e75",
+                  "sourceId": "second",
+                  "sourceDigest": "20da7ceecde2fa6f58d1a105626ca2f6d247c9ae7ad2261606bf62c2a7c4dd77",
+                  "field": "text",
+                  "start": 4,
+                  "end": 18
+                }
+              }
+            ]
+          },
+          {
+            "type": "custom",
+            "blocks": [
+              {
+                "source": {
+                  "id": "third",
+                  "kbId": "pilot",
+                  "nativeKey": "third",
+                  "revision": "1",
+                  "inputRevision": "synthetic",
+                  "edition": "2026-12",
+                  "date": {
+                    "status": "known",
+                    "role": "source",
+                    "precision": "day",
+                    "value": "2026-12-12"
+                  },
+                  "publication": "published",
+                  "qualifiers": [],
+                  "access": "public",
+                  "fields": {
+                    "text": {
+                      "text": "🚲",
+                      "access": "public"
+                    }
+                  },
+                  "digest": "85993367b728d564da5c239e434e249fb8ed59be18b9d44b48479e0e4f4eb221"
+                },
+                "span": {
+                  "id": "third-selection",
+                  "kbId": "pilot",
+                  "scopeDigest": "d57db58efbdf757814920835bb9d70daefaf0f063b3045780c214b2331615e75",
+                  "sourceId": "third",
+                  "sourceDigest": "85993367b728d564da5c239e434e249fb8ed59be18b9d44b48479e0e4f4eb221",
+                  "field": "text",
+                  "start": 0,
+                  "end": 4
+                }
+              },
+              {
+                "source": {
+                  "id": "fourth",
+                  "kbId": "pilot",
+                  "nativeKey": "fourth",
+                  "revision": "1",
+                  "inputRevision": "synthetic",
+                  "edition": "2026-12",
+                  "date": {
+                    "status": "known",
+                    "role": "source",
+                    "precision": "day",
+                    "value": "2026-12-12"
+                  },
+                  "publication": "published",
+                  "qualifiers": [],
+                  "access": "public",
+                  "fields": {
+                    "text": {
+                      "text": "前:暴雨",
+                      "access": "public"
+                    }
+                  },
+                  "digest": "bb178f238fb01651a45cf00c7f6ca6d9e68cad14191c91c9db99af15e604aeab"
+                },
+                "span": {
+                  "id": "fourth-selection",
+                  "kbId": "pilot",
+                  "scopeDigest": "d57db58efbdf757814920835bb9d70daefaf0f063b3045780c214b2331615e75",
+                  "sourceId": "fourth",
+                  "sourceDigest": "bb178f238fb01651a45cf00c7f6ca6d9e68cad14191c91c9db99af15e604aeab",
+                  "field": "text",
+                  "start": 4,
+                  "end": 10
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Cite the second repetition in the second source and both blocks in the third document."
+          }
+        ]
+      }
+    ]
+  },
+  "options": {
+    "mode": "replay",
+    "metering": {
+      "inputTokenCeiling": 700,
+      "nanoUsdPerToken": {
+        "input": 3000,
+        "output": 15000,
+        "cacheRead": 300,
+        "cacheWrite5m": 3750,
+        "cacheWrite1h": 6000
+      }
+    },
+    "replay": {
+      "requestDigest": "19a065736b9aab645a7c03a4cba3e14cc8ea4d87989e9d5db4ef9ccac90a1bd4",
+      "response": {
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-4-6",
+        "stop_reason": "end_turn",
+        "usage": {
+          "input_tokens": 165,
+          "output_tokens": 24
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "The samples contain repeated text [source:label-only].",
+            "citations": [
+              {
+                "type": "char_location",
+                "document_index": 1,
+                "document_title": "document-1-987bba371468590b6fd5be36ac211c1637d8ace200effd614482e8e8ee7d82a2",
+                "start_char_index": 2,
+                "end_char_index": 4,
+                "cited_text": "甲🙂"
+              },
+              {
+                "type": "content_block_location",
+                "document_index": 2,
+                "document_title": "document-2-7c2fcdf5a23e025e4c4cf5f0f51c4d64a7411e02a63162155bb58ab8b48e9345",
+                "start_block_index": 0,
+                "end_block_index": 2,
+                "cited_text": "🚲暴雨"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

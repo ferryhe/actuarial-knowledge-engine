@@ -107,13 +107,19 @@ function verify(input: string | undefined): void {
       copyFileSync(file, destination);
     }
     const freshModule = join(scratch, relative(root, module));
-    cpSync(fixtures, join(freshModule, "fixtures"), {
-      recursive: true,
-      filter: (path) => {
-        if (lstatSync(path).isSymbolicLink()) throw new Error("Fixtures must be self-contained files.");
-        return true;
-      },
-    });
+    const siblingSchemas = [...new Set(files.map((file) => owner(realpathSync(file))))]
+      .filter((directory): directory is string => directory !== undefined && directory !== module)
+      .map((directory) => join(directory, "fixtures", "schema"))
+      .filter(existsSync);
+    for (const directory of [fixtures, ...siblingSchemas]) {
+      cpSync(directory, join(scratch, relative(root, directory)), {
+        recursive: true,
+        filter: (path) => {
+          if (lstatSync(path).isSymbolicLink()) throw new Error("Fixtures must be self-contained files.");
+          return true;
+        },
+      });
+    }
     cpSync(dependencies, join(scratch, "node_modules"), { recursive: true, verbatimSymlinks: true });
 
     const env = {

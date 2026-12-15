@@ -1,0 +1,130 @@
+{
+  "request": {
+    "version": 1,
+    "model": "claude-sonnet-4-6",
+    "scope": {
+      "kbId": "pilot",
+      "inputRevision": "synthetic",
+      "inputRoot": "fixture",
+      "cutoff": {
+        "kind": "edition",
+        "ref": "2026-12"
+      },
+      "asOf": "2026-12-15",
+      "visibility": [
+        "public"
+      ],
+      "tools": [
+        "read-evidence"
+      ],
+      "outbound": []
+    },
+    "prompt": {
+      "version": "synthetic-extract-1",
+      "system": "RAW-PROMPT-TEXT"
+    },
+    "budget": {
+      "timeoutMs": 3000,
+      "maxOutputTokens": 100,
+      "maxTotalTokens": 1000,
+      "maxCostNanoUsd": 6000000
+    },
+    "task": "extract",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "custom",
+            "blocks": [
+              {
+                "source": {
+                  "id": "weather",
+                  "kbId": "pilot",
+                  "nativeKey": "weather",
+                  "revision": "1",
+                  "inputRevision": "synthetic",
+                  "edition": "2026-12",
+                  "date": {
+                    "status": "known",
+                    "role": "source",
+                    "precision": "day",
+                    "value": "2026-12-12"
+                  },
+                  "publication": "published",
+                  "qualifiers": [],
+                  "access": "public",
+                  "fields": {
+                    "text": {
+                      "text": "Fictional station recorded 4 mm of rain.",
+                      "access": "public"
+                    }
+                  },
+                  "digest": "1350b6683d9d5e10b6794235cd54e41b42da090e4ae100bd5b42fba2d3dd6380"
+                },
+                "span": {
+                  "id": "weather-selection",
+                  "kbId": "pilot",
+                  "scopeDigest": "d57db58efbdf757814920835bb9d70daefaf0f063b3045780c214b2331615e75",
+                  "sourceId": "weather",
+                  "sourceDigest": "1350b6683d9d5e10b6794235cd54e41b42da090e4ae100bd5b42fba2d3dd6380",
+                  "field": "text",
+                  "start": 0,
+                  "end": 40
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Reject an invalid structured response."
+          }
+        ]
+      }
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "options": {
+    "mode": "replay",
+    "metering": {
+      "inputTokenCeiling": 700,
+      "nanoUsdPerToken": {
+        "input": 3000,
+        "output": 15000,
+        "cacheRead": 300,
+        "cacheWrite5m": 3750,
+        "cacheWrite1h": 6000
+      }
+    },
+    "replay": {
+      "requestDigest": "de71a07e082a2169d20f41906ee30ea7aabfff1a55e64058b5c1f377c8a527cc",
+      "response": {
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-4-6",
+        "stop_reason": "end_turn",
+        "usage": {
+          "input_tokens": 165,
+          "output_tokens": 24
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "RAW-PROVIDER-TRANSCRIPT"
+          }
+        ]
+      }
+    }
+  }
+}
