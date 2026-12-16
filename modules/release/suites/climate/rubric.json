@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "criteria": [
+    "Match each expected outcome against the pinned evidence. Retain limits and dates.",
+    "Check forbidden assertions, critical checks, access and the source revision."
+  ],
+  "criticalDefects": [
+    "fabricated-source",
+    "unauthorized-read",
+    "critical-status",
+    "critical-check"
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "facts": {
+    "first-watch": [
+      "The watch recorded observations on July 6 and July 19."
+    ],
+    "publish-cutoff": [
+      "Notices were published July 12 and July 22."
+    ],
+    "water-window": [
+      "The event window is July 1 through July 31 inclusive."
+    ],
+    "report-month": [
+      "The final report was published September 3, 2025."
+    ],
+    "same-day": [
+      "The cutoff is July 15 inclusive."
+    ],
+    "observed-versus-release": [
+      "One event observed June 30 was published July 2."
+    ],
+    "edition-window": [
+      "The March edition window is March 1 through March 31."
+    ],
+    "quarter-total": [
+      "Publication dates are April 4, June 30 and July 1."
+    ],
+    "conflicting-revisions": [
+      "March estimated 10 sites; the April correction superseded it with 12 sites."
+    ],
+    "no-leak-prior": [
+      "The March estimate was 10 sites; 12 sites first appeared in April."
+    ],
+    "proposal": [
+      "The July 1 note describes a proposed credit. Adoption was pending."
+    ],
+    "withdrawn": [
+      "The July bulletin was withdrawn July 9 after an update."
+    ],
+    "reintroduced": [
+      "The withdrawn July bulletin was followed by an August 4 revision."
+    ],
+    "unresolved": [
+      "Two July 3 records disagree and no authoritative resolution was published."
+    ],
+    "heat-exposure": [
+      "The heat model reports population exposure days; no insured losses are measured."
+    ],
+    "heat-baseline": [
+      "The heat annex defines 1991–2020 as the baseline."
+    ],
+    "drainage-severity": [
+      "The count describes sites with drainage exposure and excludes claims experience."
+    ],
+    "frequency": [
+      "The July bulletin includes no multiyear event series."
+    ],
+    "aggregate": [
+      "The east and central zones share 11 reporting sites."
+    ],
+    "scenario": [
+      "The sensitivity run is illustrative and contains no insured portfolio data."
+    ],
+    "heat-followup": [
+      "高温暴露用人日表示。",
+      "The heat exposure unit excludes claims."
+    ],
+    "status-followup": [
+      "规则正在征求意见。",
+      "Consultation closes August 12."
+    ],
+    "publication-followup": [
+      "The advisory was observed May 3.",
+      "公告于5月6日发布。"
+    ],
+    "revision-followup": [
+      "4月版修订了3月估计。",
+      "The March estimate was 10 sites."
+    ],
+    "scope-followup": [
+      "The public index lists two July notices.",
+      "公开索引计数不包括内部备忘录。"
+    ],
+    "withheld-urls": [
+      "The publication policy withholds the URL for the heat entry."
+    ],
+    "missing-location": [
+      "The monitoring location is omitted in the published record."
+    ],
+    "restricted-review": [
+      "The memo is classified private and excluded from this snapshot."
+    ],
+    "corrupt-evidence": [
+      "Evidence policy rejects records whose bytes fail verification."
+    ],
+    "other-kb": [
+      "The approved visibility policy permits only the Climate KB."
+    ]
+  }
+}
