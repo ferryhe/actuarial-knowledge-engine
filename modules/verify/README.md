@@ -1,0 +1,50 @@
+# Independent evidence review
+
+With Node.js 24, run from `modules/verify/` using three fresh output directories.
+
+```sh
+node src/cli.ts verify --request fixtures/verify.json --out ./out/answer
+node src/cli.ts verify --request fixtures/native/verify.json --out ./out/build
+node src/cli.ts verify --request fixtures/invalid/verify.json --out ./out/missing-review
+```
+
+The answer example checks a cited statement and a filtered calendar count. The build example consumes synthetic #9 and #10 artifacts, reviews nine batches, and recovers the Port B exposure fact. The third command exits 3 and writes a verdict of `unavailable` with an empty `accepted-answers.jsonl`. The recorded responses are curated synthetic offline fixtures. All three commands work without credentials.
+
+From the repository root, run `npm run verify -- modules/verify`. Both modes emit a JSON run result with the `review.json` path and digest. Repeating the same approved inputs and recordings in a fresh directory reproduces the output bytes. Exit 0 means every required independent check completed and, for answers, all submitted items passed. Exit 2 means invalid input or an existing output path. Exit 3 means failed verification or policy. A completed build review can reject proposed changes and retain open questions. An interrupted build writes findings and coverage with empty accepted files.
+
+## Public entry point
+
+Import `verify` and `openAnswerTurn` from `src/index.ts`. The CLI resolves input paths relative to the request file. The API takes the input directory as its third argument. Both take the output path relative to the working directory unless it is absolute.
+
+`verify(request, output, base, options)` uses a version 1 request with mode `build` or `answer`. In both modes, supply the reviewer through the trusted `options.reviewer` argument. The request carries candidate data. The reviewer configuration carries the local model ID, budget, metering and `recording({ review, requestDigest, signal })`. The callback looks up a previously recorded standard #8 Messages response by its exact request digest. For preparing recordings, `review` supplies the purpose, model, exact control JSON string and ordered evidence spans with their observed text. The callback sees the original bytes for those spans and the approved control data. The provider validates the response schema and the digest. Use an independent recording for the exact batch or assertion. A missing, detached, interrupted or malformed recording yields a visible failure. For the offline CLI, `offline.replay` is a SHA-256 file pin for a local map of request digests to these recordings.
+
+### Build mode
+
+A build request includes the effective and trusted scopes, the pinned #9 extract directory and manifest content digest, the pinned #10 resolve directory and report content digest, and the #10 approval file pins. The review binds the original source registry, the complete authorized batch bytes, related draft, #10 dispositions and patches, and applicable links and disagreements. Each batch gets its own review call. Its read proof names every part with its exact Unicode tail. The module verifies the parts against the pinned originals, including contiguous UTF-8 coverage.
+
+A batch review returns read proofs and ranked changes. Changes may add omitted facts, replace or withdraw claims, flag unresolved issues, or propose independent support for a question. Additions, replacements and question support require a separate source assessment of the proposed assertion and exact evidence. Unresolved rank 1 flags hold affected items. A batch-wide flag holds anchors overlapping that batch's source parts. A flag against a specific span also holds citations overlapping its byte range in the same original field. A flag against a native disagreement holds the recorded evidence on both sides. A batch may flag a claim from the related draft it received when a separate check confirms a contradiction in its exact original evidence. The finding retains both sides. Independent evidence outside the affected ranges remains eligible. A held correction carries the `withheld` status, and an accepted correction's fragment ID resolves in the final handoff. A rank 1 claim hold also holds replacements for that claim. Silence in another batch does not withdraw a claim. A withdrawn or narrowed proof can reopen a question. An accepted replacement preserves an existing answer when a separate question review confirms that the revised claim and its exact citations still support it. Verified support from another source can also preserve a resolution. Paired assessment compares recovered or corrected projections with a complete matching basis and different values, including when the native handoff has no related question or link. It also compares different confirmed effective dates for the same issuer, instrument, jurisdiction and conditions. The independent assessment considers each original status and version. Verified native supersession preserves the versioned dates. A confirmed conflict records both sides and their exact evidence. Conflicting claims and the facts that depend on them stay out of the accepted handoff. A question can be resolved when independent review establishes only one complete answer from eligible evidence. Alternatives that still apply to the same question keep the disagreement open, including native alternatives when another source supplies a definite date. Final support for a date or denominator needs a single complete value, regardless of how it was proposed. An effective-date question requires a specific day unless it explicitly asks for a month or year. The resolved value and patch use the requested precision, while each independently verified support retains its original wording and citation. An independently supported month can contradict a specific day in another month. When an effective-date proof is limited and gives a valid coarser date, a separate assessment with `"date-precision": "stated"` in the assertion dimensions confirms its precision and applicability. A compatible month does not establish the specific day. Equivalent denominator amounts are compared after accounting for comma grouping and insignificant decimal zeroes. The stated unit and cohort remain part of the comparison. An explicit calendar year is equivalent to the same bare year. Fiscal years retain their stated basis. Accepted text and citations preserve the original notation and age qualification.
+
+### Answer mode
+
+Open a fresh turn with `openAnswerTurn({ id, scope, trustedScope, approval, currentScope, calendar }, base)`. The trusted caller supplies a unique turn ID, pinned records, sources and reconciliation, and a function returning the currently active effective scope or `null` for revocation. Provide the approved local archive directory and catalogue path when using calendar counts. The answer verifier checks current authorization again after asynchronous checks and before committing the staged files.
+
+- `turn.read({ sourceId, field, start, end })` observes the entire authorized source field and returns the proposed half-open UTF-8 slice, receipt ID and original field text. Use the receipt ID and citation in the draft. Optional `url` must match an archived origin. Optional `language` goes to the assessor with the cited original. The assessment sees the original field so it can catch adjacent conditions excluded from the slice.
+- `turn.count({ period, filters })` returns an observed #7 calendar result and its receipt ID. For count verification provide the candidate value, the complete `selectedRecordIds` as `selectedIds`, the stated criteria and the receipt ID. The verifier recalculates the count and compares the filters, date and edition, complete selection and totals. The calendar projection requires public visibility and the `query_calendar` grant.
+- A draft assertion has an ID, text and citations. It can carry structured dimensions such as status, measurement, unit, period, scenario and denominator. The #8 assessment receives the proposed assertion and observed originals. It returns `supported`, `limited`, `conflicting`, `unsupported` or `unavailable`. For a conflict it identifies references from both originals.
+- Call `verify({ version: 1, mode: "answer", turnId, assertions, counts }, output, base, { turn, reviewer })`. The CLI's trusted local turn configuration lists originals and calculations to observe before verifying the draft. The reusable in-process path uses observations already collected during the current turn.
+
+## Output files
+
+| File | Contents |
+| --- | --- |
+| `review.json` | Status, coverage, input identity and file digests |
+| `read-receipts.jsonl` | Observed per-batch part verification or same-turn source and calculation receipts |
+| `verdicts.jsonl` | Independent judgments, reasons and evidence references |
+| `corrections.jsonl` | Disposition of proposed changes, affected IDs and evidence |
+| `escalations.jsonl` | Ranked findings, including missing verification and conflicting sources |
+| `reviewed-questions.jsonl` | One final row per #10 question with the original ID, disposition, reason, and stable references |
+| `accepted-fragments.jsonl` and `accepted-citations.jsonl` | Build handoff. Every accepted fragment's `evidenceIds` resolve to exact original citations. A resolved question's `acceptedClaimIds` and `acceptedEvidenceIds` point to the surviving entries. |
+| `finding-citations.jsonl` | Checked citations for review findings and original questions. Together with accepted citations, it resolves build correction, escalation and verdict references, including those retained after a rejection, hold or interruption. |
+| `accepted-answers.jsonl` | Answer handoff containing individually supported narrative items and reproduced counts. The overall run status gates the submitted answer. |
+
+A `still_open` question has no accepted support IDs. A scoped missing item retains its kind and name. The review writes new artifacts in the requested fresh path. Source files and shared Wiki pages remain read-only.
