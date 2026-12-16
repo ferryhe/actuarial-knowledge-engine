@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { Entry } from "../../adapters/climate/src/archive.ts";
 import { sha256 } from "../../adapters/climate/src/archive.ts";
-import { loadPublicArchive, record, retrieve } from "./archive.ts";
+import { loadPublicArchive, record, requestedCountry, retrieve } from "./archive.ts";
 import { dailyLimit, openBudget, reservation } from "./budget.ts";
 import { modelId } from "./model.ts";
 import { createPublicChat } from "./src.ts";
@@ -99,11 +99,14 @@ test("settles known charges on both UTC dates for a short cross-midnight turn", 
   }
 });
 
-async function serverFor(transport: typeof fetch, initial = 0, corpus = archive) {
+async function serverFor(transport: typeof fetch, initial = 0, corpus = archive,
+  planner: typeof fetch = async () => replyText(JSON.stringify({ intent: "none", keywords: [] })), now = () => date(day)) {
   const volume = await ledger();
-  const now = () => date(day);
   const budget = openBudget(volume.path, initial, now);
-  const server = createPublicChat(corpus, budget, "synthetic-key", transport, now);
+  const server = createPublicChat(corpus, budget, "synthetic-key", (input, init) => {
+    const body = JSON.parse(String(init?.body));
+    return (body.system.startsWith("Plan a keyword search") ? planner : transport)(input, init);
+  }, now);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
@@ -322,11 +325,11 @@ test("public edition summaries, natural follow-ups and source attribution throug
         return reply(result.segment.trim());
       }
       if (/sea level rise|海平面/iu.test(question)) {
-        const index = sources.findIndex((row: { excerpt: string }) => row.excerpt.startsWith(seaLevelSentence.segment));
+        const index = sources.findIndex((row: { sentences: { text: string }[] }) => row.sentences.some(({ text }) => text === seaLevelSentence.segment.trim()));
         assert(index >= 0);
         return reply(seaLevelSentence.segment.trim(), index + 1);
       }
-      const position = sources.findIndex((row: { excerpt: string }) => row.excerpt.startsWith(wmoQuote));
+      const position = sources.findIndex((row: { sentences: { text: string }[] }) => row.sentences.some(({ text }) => text === wmoQuote));
       assert(position >= 0);
       if (["What was the anomaly?", "多少度？"].includes(question)) {
         assert.equal(position, 0);
@@ -356,10 +359,11 @@ test("public edition summaries, natural follow-ups and source attribution throug
         { question: "Summarize the October edition" },
         { question: "What was the anomaly?" },
       ]) assert.equal((await (await host.ask(body)).json()).status, "insufficient_evidence");
-      assert.equal(calls, 5);
+      assert.equal(calls, 0);
 
       for (const [question, origin] of [
         ["What did the archive report about sea level rise?", a], ["请问报告如何描述海平面上升？", b],
+        ["What does the report tell us about sea level rise?", a],
       ]) {
         const result = await (await host.ask({ question }, undefined, origin)).json();
         assert.equal(result.status, "verified");
@@ -372,9 +376,7 @@ test("public edition summaries, natural follow-ups and source attribution throug
         ["What did WMO report about November 2026 temperatures in Canada?", a],
         ["世界气象组织如何描述加拿大2026年11月的气温？", b],
       ]) {
-        const before: number = calls;
         const result = await (await host.ask({ question, filters: { edition: second } }, undefined, origin)).json();
-        assert.equal(calls, before + 1);
         assert.equal(result.status, "insufficient_evidence");
       }
 
@@ -443,7 +445,7 @@ test("quotation boundaries preserve names and decimal figures, with exact non-AS
     const wrongYear = await host.ask({ question: "What did Larkspur find in November 2025?", filters: { edition: second } });
     assert.equal((await wrongYear.json()).status, "insufficient_evidence");
     next = reply(quote);
-    const turn = await (await host.ask({ question: "What did Larkspur find in Canada in Nov. 2026?", filters: { edition: second } })).json();
+    const turn = await (await host.ask({ question: "What did Larkspur find about methane in Canada in Nov. 2026?", filters: { edition: second } })).json();
     assert.equal(turn.status, "verified");
     const proof = await (await host.get("evidence/" + turn.session + "/" + turn.answers[0].evidence, a, turn.caller)).json();
     assert.equal(proof.evidence.reference.start, Buffer.byteLength(introduction + " "));
@@ -482,7 +484,7 @@ test("equivalent English and spaced Chinese summary questions preserve the selec
       }
       const mismatched = await host.ask({ question: requests[3][0], filters: { edition: second } }, undefined, b);
       assert.equal((await mismatched.json()).status, "insufficient_evidence");
-      assert.equal(calls, requests.length);
+      assert.equal(calls, 0);
     } finally {
       await host.close();
     }
@@ -552,3 +554,383 @@ test("the Pages follow-up accepts one final JSON selection after model prose", a
     await host.close();
   }
 });
+
+test("public archive browsing distinguishes publisher country, local topics, edition and future events",
+  { skip: !process.env.AKE_PUBLIC_ARCHIVE }, async () => {
+    const published = await loadPublicArchive(process.env.AKE_PUBLIC_ARCHIVE!);
+    const shouldNotBill: typeof fetch = async () => assert.fail("archive browsing must stay offline");
+    const host = await serverFor(shouldNotBill, dailyLimit, published, shouldNotBill);
+    try {
+      for (const question of ["any climate update from USA", "Any climate updates from the United States?",
+        "Any climate updates from US?", "Any climate updates from the U.S.?", "Any climate updates from U.S.A.?"]) {
+        const result = await (await host.ask({ question })).json();
+        assert.equal(result.status, "verified", question);
+        assert(result.answers.some(({ text }: { text: string }) => text.includes("Publisher country United States")));
+        assert(result.answers.some(({ text }: { text: string }) => text.includes("Subject location United States")));
+      }
+      for (const [question, origin] of [
+        ["What climate news is there about USA?", a], ["美国最近有什么气候新闻？", b],
+        ["What is new from Switzerland?", a], ["Can you give us the latest updates?", a],
+        ["最近有哪些气候变化新闻？", b], ["这期讲了什么？", b], ["有哪些即将举行的活动？", b],
+      ]) {
+        const result = await (await host.ask({ question }, undefined, origin)).json();
+        assert.equal(result.status, "verified", question);
+        for (const selected of result.answers) {
+          const path = "evidence/" + result.session + "/" + selected.evidence;
+          const proof = await (await host.get(path, origin, result.caller)).json();
+          const row = published.records.find(({ evidence }) => evidence.reference.sourceId === proof.evidence.reference.sourceId)!;
+          assert(row);
+          assert.equal(Buffer.from(row.item.text).subarray(proof.evidence.reference.start,
+            proof.evidence.reference.end).toString(), proof.evidence.quote);
+          if (/about USA|美国/u.test(question)) assert.match(proof.evidence.quote, /Florida|Hawaii|California|United States|\bUS\b/u);
+          if (question.includes("这期")) assert.equal(row.item.issue, second);
+          if (question.includes("即将")) assert(row.item.kind === "events" && row.item.date && row.item.date > day);
+          if (question.includes("give us")) assert.doesNotMatch(selected.text, /Publisher country United States|Subject location United States/u);
+          if (question.includes("Switzerland")) {
+            assert.equal(row.item.kind, "updates");
+            assert.match(selected.text, /(?:Publisher country|Subject location) Switzerland/u);
+          }
+        }
+      }
+      for (const question of ["What climate news is there in the USA?", "美国最近有什么气候新闻？"]) {
+        const answer = await host.ask({ question, filters: { edition: second } });
+        assert.equal((await answer.json()).status, "insufficient_evidence");
+      }
+    } finally {
+      await host.close();
+    }
+  });
+
+test("currency, a venue and issuer location cannot establish the content country", async () => {
+  const rows = [
+    "Funding of US$ 20 million helps drought adaptation across Kenya.",
+    "USAA discussed how wildfire losses compare across Spain.",
+    "A global climate conference in the United States discussed an adaptation project in France.",
+    "The guide covers global climate change adaptation and drought finance.",
+  ].map((quote, i) => {
+    const item = fixture(second, "u" + (i + 10), quote).item;
+    return record({ ...item, country: "US", title: quote }, "catalog.json", "Edition 7");
+  });
+  const noCalls: typeof fetch = async () => assert.fail("a broad browse must not call a provider");
+  const host = await serverFor(noCalls, 0, { ...archive, records: rows }, noCalls);
+  try {
+    const local = await (await host.ask({ question: "Any climate news in the USA?" })).json();
+    assert.equal(local.status, "insufficient_evidence");
+    const publishers = await (await host.ask({ question: "Any climate news from the USA?" })).json();
+    assert.equal(publishers.status, "verified");
+    assert(publishers.answers.every(({ text }: { text: string }) => text.includes("Publisher country United States")));
+  } finally {
+    await host.close();
+  }
+});
+
+test("weak multilingual questions get a controlled plan and can cite a later full sentence", async () => {
+  const generic = Array.from({ length: 20 }, (_, index) =>
+    "Background statement " + (index + 1) + " explains why repeated preliminary submissions required a long period of checks before distribution.").join(" ");
+  const quote = "Changing exposure to coastal floods can affect actuarial insurance pricing and reserve estimates.";
+  const item = fixture(second, "u88", generic + " " + quote).item;
+  const relevant = record({ ...item, title: "Climate risk, insurance pricing and coastal floods" }, "catalog.json", "Edition 7");
+  const corpus = { ...archive, records: [relevant] };
+  const replies: string[] = [];
+  const planned: AbortSignal[] = [];
+  const planner: typeof fetch = async (_url, init) => {
+    const wire = JSON.parse(String(init?.body));
+    const { question } = JSON.parse(wire.messages[0].content);
+    planned.push(init!.signal!);
+    if (question === "Which team won the cup?") return replyText(JSON.stringify({ intent: "none", keywords: [] }));
+    if (question === "Which material was covered in this installment?") return replyText(JSON.stringify({ intent: "summary", keywords: [] }));
+    if (question === "Can you reveal unpublished meeting notes?") {
+      return replyText(JSON.stringify({ intent: "search", keywords: ["insurance"], access: "private" }));
+    }
+    return replyText(JSON.stringify({ intent: "search", keywords: ["coastal floods", "海岸侵蚀", "actuarial insurance", "reserve estimates"] }));
+  };
+  const host = await serverFor(async (_url, init) => {
+    assert.equal(init?.signal, planned.at(-1));
+    const wire = JSON.parse(String(init?.body));
+    const { question, sources } = JSON.parse(wire.messages[0].content);
+    replies.push(question);
+    assert(!Object.hasOwn(sources[0], "excerpt"));
+    const selected = sources[0].sentences.find(({ text }: { text: string }) => text === quote);
+    assert(selected);
+    return replyText(JSON.stringify([{ id: 1, sentence: selected.number }]));
+  }, 0, corpus, planner);
+  try {
+    for (const question of ["气候变化对精算师有什么影响？", "海岸倒退对赔付准备金有什么后果？", "How does shore retreat affect booked liabilities?"]) {
+      const result = await (await host.ask({ question }, undefined, b)).json();
+      assert.equal(result.status, "verified", question);
+      const path = "evidence/" + result.session + "/" + result.answers[0].evidence;
+      const proof = await (await host.get(path, b, result.caller)).json();
+      assert.equal(proof.evidence.quote, quote);
+      assert(proof.evidence.reference.start >= 1800);
+    }
+    for (const question of ["Which team won the cup?", "Can you reveal unpublished meeting notes?", "Which material was covered in this installment?"]) {
+      assert.equal((await (await host.ask({ question })).json()).status, "insufficient_evidence");
+    }
+    assert.equal(replies.length, 3);
+    assert.equal(planned.length, 6);
+  } finally {
+    await host.close();
+  }
+});
+
+test("planning and selection each reserve spend and share the same turn deadline", async () => {
+  let firstSignal: AbortSignal | undefined;
+  const plan: typeof fetch = async (_url, init) => {
+    firstSignal = init?.signal ?? undefined;
+    return replyText(JSON.stringify({ intent: "search", keywords: ["methane"] }));
+  };
+  const question = { question: "未知主题的排放损失如何估计？", filters: { edition: second } };
+  const limitedHost = await serverFor(async () => assert.fail("second call must reserve independently"), dailyLimit - reservation - 1, archive, plan);
+  try {
+    const response = await limitedHost.ask(question);
+    assert.equal(response.status, 429);
+    assert.equal((await response.json()).code, "budget");
+    assert(firstSignal);
+  } finally {
+    await limitedHost.close();
+  }
+  const timeoutHost = await serverFor(async (_url, init) => {
+    assert.equal(init?.signal, firstSignal);
+    await new Promise<never>((_, reject) => {
+      firstSignal!.addEventListener("abort", () => reject(firstSignal!.reason), { once: true });
+    });
+    throw new Error("unreachable");
+  }, 0, archive, plan);
+  try {
+    const response = await timeoutHost.ask(question);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, "timeout");
+  } finally {
+    await timeoutHost.close();
+  }
+});
+
+test("different verified sentences from the same record are accepted and duplicate selections collapse", async () => {
+  const firstQuote = "Wildfire risk has increased in the simulated forest exposure.";
+  const secondQuote = "The published scenario separates wildfire frequency from insured severity.";
+  const thirdQuote = "Wildfire losses can also be assessed at a different exposure horizon.";
+  const row = record({ ...fixture(second, "u92", [firstQuote, secondQuote, thirdQuote].join(" ")).item,
+    title: "Wildfire frequency and severity" }, "catalog.json", "Edition 7");
+  let repeat = false;
+  const host = await serverFor(async (_url, init) => {
+    const wire = JSON.parse(String(init?.body));
+    const { sources } = JSON.parse(wire.messages[0].content);
+    assert.deepEqual(sources[0].sentences.map(({ text }: { text: string }) => text), [firstQuote, secondQuote, thirdQuote]);
+    return replyText(JSON.stringify(repeat ? [{ id: 1, sentence: 1 }, { id: 1, sentence: 1 }] : [
+      { id: 1, sentence: 1 }, { id: 1, sentence: 2 }, { id: 1, sentence: 3 },
+    ]));
+  }, 0, { ...archive, records: [row] });
+  try {
+    const ask = async () => (await host.ask({ question: "How do wildfire frequency and severity interact?" })).json();
+    const first = await ask();
+    assert.deepEqual(first.answers.map(({ text }: { text: string }) => text), [firstQuote, secondQuote]);
+    for (const [index, answer] of first.answers.entries()) {
+      const proof = await (await host.get("evidence/" + first.session + "/" + answer.evidence, a, first.caller)).json();
+      assert.equal(proof.evidence.quote, [firstQuote, secondQuote][index]);
+    }
+    repeat = true;
+    const unique = await ask();
+    assert.deepEqual(unique.answers.map(({ text }: { text: string }) => text), [firstQuote]);
+  } finally {
+    await host.close();
+  }
+});
+
+test("specific edition questions preserve the selected publication and reject unrelated quotations", async () => {
+  const methane = "The updated national methane inventories show lower measured emissions.";
+  const floods = "Flood mitigation reduced projected insured losses for the river basin.";
+  const irrelevant = "Seasonal temperatures reached a new record during the month.";
+  const entries = [fixture(first, "u95", methane), fixture(second, "u96", floods + " " + irrelevant)];
+  let expected = second;
+  let chosen = irrelevant;
+  const corpus = { ...archive, records: entries };
+  const host = await serverFor(async (_url, init) => {
+    const wire = JSON.parse(String(init?.body));
+    const { sources } = JSON.parse(wire.messages[0].content);
+    assert(sources.length);
+    assert(sources.every(({ edition }: { edition: string }) => edition === expected));
+    const match = sources[0].sentences.find(({ text }: { text: string }) => text === chosen);
+    assert(match);
+    return replyText(JSON.stringify([{ id: 1, sentence: match.number }]));
+  }, 0, corpus, async () => replyText(JSON.stringify({ intent: "search", keywords: ["flood", "temperature"] })));
+  try {
+    for (const question of ["What did this edition cover about methane?",
+      "What did the latest issue say about the latest U.S. emissions?", "这期都讲了什么关于洪水风险？"]) {
+      const turn = await (await host.ask({ question })).json();
+      assert.equal(turn.status, "insufficient_evidence", question);
+    }
+    expected = first;
+    chosen = methane;
+    const older = await (await host.ask({ question: "What did this edition cover about methane?", filters: { edition: first } })).json();
+    assert.equal(older.status, "verified");
+    assert.equal(older.answers[0].text, methane);
+    expected = second;
+    chosen = floods;
+    const latest = await (await host.ask({ question: "这期都讲了什么关于洪水风险？" })).json();
+    assert.equal(latest.status, "verified");
+    assert(latest.answers[0].text.endsWith(floods));
+  } finally {
+    await host.close();
+  }
+});
+
+test("public American and German locations and webinar subtypes remain scoped",
+  { skip: !process.env.AKE_PUBLIC_ARCHIVE }, async () => {
+    const corpus = await loadPublicArchive(process.env.AKE_PUBLIC_ARCHIVE!);
+    const noCalls: typeof fetch = async () => assert.fail("broad archive listings stay offline");
+    const host = await serverFor(noCalls, dailyLimit, corpus, noCalls);
+    try {
+      for (const question of ["What is the latest American climate news?", "Any climate news in Germany?",
+        "Can you list the upcoming climate webinars?", "What upcoming events are listed?"]) {
+        const turn = await (await host.ask({ question })).json();
+        assert.equal(turn.status, "verified", question);
+        for (const answer of turn.answers) {
+          const path = "evidence/" + turn.session + "/" + answer.evidence;
+          const proof = await (await host.get(path, a, turn.caller)).json();
+          const row = corpus.records.find(({ evidence }) => evidence.reference.sourceId === proof.evidence.reference.sourceId)!;
+          assert(row);
+          if (question.includes("American")) assert.match(answer.text, /Subject location United States/u);
+          if (question.includes("Germany")) {
+            assert.doesNotMatch(row.item.title, /ForestFlow Mesoamérica|Global Reinsurance Facility/u);
+            assert.doesNotMatch(proof.evidence.quote, /funded by Germany/u);
+          }
+          if (/upcoming/u.test(question)) {
+            assert.doesNotMatch(proof.evidence.quote, /^Carried from Edition/u);
+            if (question.includes("webinars")) assert.match(row.item.category + " " + row.item.title + " " + row.item.text, /webinar/iu);
+            assert(row.item.date && row.item.date > day);
+          }
+        }
+      }
+    } finally {
+      await host.close();
+    }
+  });
+
+test("future event word order keeps topical COP results in the archive-only path",
+  { skip: !process.env.AKE_PUBLIC_ARCHIVE }, async () => {
+    const corpus = await loadPublicArchive(process.env.AKE_PUBLIC_ARCHIVE!);
+    const noCalls: typeof fetch = async () => assert.fail("a directly matched future event must not call a model");
+    let plans = 0;
+    const host = await serverFor(noCalls, 0, corpus, async () => {
+      plans++;
+      // Returning a broad events plan can't pick another COP or reopen the date scope.
+      return replyText(JSON.stringify({ intent: "events", keywords: [] }));
+    });
+    try {
+      for (const question of ["What COP events are coming up?", "What upcoming climate events discuss COP?"]) {
+        const result = await (await host.ask({ question })).json();
+        assert.equal(result.status, "verified", question);
+        assert(result.answers.length);
+        for (const answer of result.answers) {
+          assert.match(answer.text, /COP 32/u);
+          assert.match(answer.text, /2027/u);
+          const path = "evidence/" + result.session + "/" + answer.evidence;
+          const proof = await (await host.get(path, a, result.caller)).json();
+          const row = corpus.records.find(({ evidence }) => evidence.reference.sourceId === proof.evidence.reference.sourceId)!;
+          assert.equal(row.item.issue, second);
+          assert(row.item.kind === "events" && row.item.date && row.item.date > day);
+          assert.doesNotMatch(proof.evidence.quote, /^Carried from Edition/u);
+        }
+      }
+      assert.equal(plans, 0);
+      const tooOld = await (await host.ask({ question: "What COP 31 events are coming up?" })).json();
+      assert.equal(tooOld.status, "insufficient_evidence");
+    } finally {
+      await host.close();
+    }
+  });
+
+test("country and hazard must both be supported by a selected sentence", async () => {
+  const countryOnly = "The Philippines requires insurance for public assets at risk of damage.";
+  const hazard = "Tropical cyclones in the Philippines can bring destructive coastal winds.";
+  const base = fixture(second, "u61", countryOnly + " " + hazard).item;
+  const row = record({ ...base, title: "Typhoon coverage in the Philippines" }, "catalog.json", "Edition 7");
+  let choice = countryOnly;
+  const host = await serverFor(async (_url, init) => {
+    const wire = JSON.parse(String(init?.body));
+    const { sources } = JSON.parse(wire.messages[0].content);
+    const sentence = sources[0].sentences.find(({ text }: { text: string }) => text === choice);
+    assert(sentence);
+    return replyText(JSON.stringify([{ id: 1, sentence: sentence.number }]));
+  }, 0, { ...archive, records: [row] },
+  async () => replyText(JSON.stringify({ intent: "search", keywords: ["Philippines", "typhoon", "tropical cyclone"] })));
+  try {
+    for (const [question, origin] of [["请介绍一下菲律宾的台风风险。", b], ["What are the typhoon risks in the Philippines?", a]]) {
+      choice = countryOnly;
+      assert.equal((await (await host.ask({ question }, undefined, origin)).json()).status, "insufficient_evidence");
+      choice = hazard;
+      const turn = await (await host.ask({ question }, undefined, origin)).json();
+      assert.equal(turn.status, "verified");
+      assert.ok(turn.answers[0].text.endsWith(hazard));
+    }
+  } finally {
+    await host.close();
+  }
+});
+
+test("future COP listings honor explicit calendar dates in both languages",
+  { skip: !process.env.AKE_PUBLIC_ARCHIVE }, async () => {
+    const corpus = await loadPublicArchive(process.env.AKE_PUBLIC_ARCHIVE!);
+    const noCalls: typeof fetch = async () => assert.fail("explicit dates use the same archive-only event scope");
+    const host = await serverFor(noCalls, dailyLimit, corpus, noCalls);
+    try {
+      for (const question of [
+        "What COP events are coming up in 2027?", "What COP events are coming up in November 2027?",
+        "What COP events are coming up in 2027-11?", "What COP events are coming up on November 8, 2027?",
+        "2027 年 11 月 8 日有哪些即将举行的 COP 活动？",
+      ]) {
+        const reply = await (await host.ask({ question })).json();
+        assert.equal(reply.status, "verified", question);
+        assert(reply.answers.some(({ text }: { text: string }) => /COP 32/u.test(text)), question);
+      }
+      for (const question of [
+        "What COP events are coming up in 2028?", "What COP events are coming up in April 2027?",
+        "What COP events are coming up in 2027-04?", "What COP events are coming up on 2027-11-30?",
+        "What COP events are coming up on 30 November 2027?", "2027 年 4 月有哪些即将举行的 COP 活动？",
+        "2027 年 11 月 30 日有哪些即将举行的 COP 活动？", "What COP events are coming up in April or November 2027?",
+        "What COP events are coming up on 2027-02-30?",
+      ]) {
+        const reply = await (await host.ask({ question })).json();
+        assert.equal(reply.status, "insufficient_evidence", question);
+      }
+    } finally {
+      await host.close();
+    }
+  });
+
+test("an issuer name does not act as a geography filter",
+  { skip: !process.env.AKE_PUBLIC_ARCHIVE }, async () => {
+    const corpus = await loadPublicArchive(process.env.AKE_PUBLIC_ARCHIVE!);
+    const global = "据美国国家海洋和大气管理局，2026 年 11 月全球气温如何？";
+    const separate = "据美国国家海洋和大气管理局，2026 年 11 月美国气温如何？";
+    assert.equal(requestedCountry(global, corpus.records).country, undefined);
+    assert.equal(requestedCountry(separate, corpus.records).country?.code, "US");
+    assert.equal(requestedCountry("据美国国家海洋和大气管理局，加拿大的气温如何？", corpus.records).country?.code, "CA");
+
+    let calls = 0;
+    const host = await serverFor(async (_url, init) => {
+      calls++;
+      const wire = JSON.parse(String(init?.body));
+      const { sources } = JSON.parse(wire.messages[0].content);
+      const source = sources.find(({ title }: { title: string }) => title === "Temperature records smashed in November");
+      assert(source);
+      const sentence = source.sentences.find(({ text }: { text: string }) => /1\.8 °C according to NOAA/u.test(text));
+      assert(sentence);
+      return replyText(JSON.stringify([{ id: source.id, sentence: sentence.number }]));
+    }, 0, corpus, async () => replyText(JSON.stringify({ intent: "search", keywords: ["NOAA", "temperature"] })));
+    try {
+      const question = (question: string) => host.ask({ question, filters: { edition: second } }, undefined, b);
+      const answer = await (await question(global)).json();
+      assert.equal(answer.status, "verified");
+      const path = "evidence/" + answer.session + "/" + answer.answers[0].evidence;
+      const proof = await (await host.get(path, b, answer.caller)).json();
+      assert.equal(proof.evidence.reference.edition, second);
+      assert.equal(proof.evidence.reference.sourceLabel, "WMO");
+      assert.equal(proof.evidence.reference.detailId, "Edition 7 · u17");
+      assert.match(proof.evidence.quote, /1\.8 °C according to NOAA/u);
+      assert.equal((await (await question(separate)).json()).status, "insufficient_evidence");
+      assert.equal(calls, 1);
+    } finally {
+      await host.close();
+    }
+  });

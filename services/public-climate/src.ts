@@ -6,10 +6,10 @@ import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import type { Filters, EffectiveFilters } from "../chat/src/types.ts";
-import { isDay, loadPublicArchive, retrieve } from "./archive.ts";
+import { browseIntent, browseRecords, eventPeriod, futureCalendar, futureEventTopic, isDay, loadPublicArchive, needsSearchPlan, requestedCountry, retrieve, topicalOverview } from "./archive.ts";
 import type { Record as PublicRecord } from "./archive.ts";
 import { openBudget } from "./budget.ts";
-import { answer, BudgetLimit } from "./model.ts";
+import { answer, browseAnswers, BudgetLimit, searchPlan } from "./model.ts";
 import type { Evidence } from "./model.ts";
 
 const prefix = "/v1/sites/climate/";
@@ -201,12 +201,27 @@ export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicAr
       const explicitCutoff = requested ? requested.asOf !== undefined : previous?.explicitCutoff ?? false;
       if (previous && (!isDeepStrictEqual(filters, previous.filters) || explicitCutoff !== previous.explicitCutoff)) throw denied("filters");
       if (!budget.ready()) throw unavailable("provider");
-      const rows = retrieve(records, question!.question, filters, previous?.prior ?? [], explicitCutoff);
-      if (!rows.length) return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
+      const direct = browseIntent(question!.question, records);
+      const prior = previous?.prior ?? [];
+      let rows = direct ? browseRecords(question!.question, direct, records, filters, explicitCutoff) :
+        retrieve(records, question!.question, filters, prior, explicitCutoff);
+      const calendar = futureCalendar(question!.question) ? {
+        kind: "events" as const, country: requestedCountry(question!.question, records).country,
+      } : undefined;
+      const calendarRows = calendar ? browseRecords(question!.question, calendar, records, filters, explicitCutoff) : undefined;
+      if (calendarRows && !calendarRows.length) return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
+      if (calendar && !rows.length && futureEventTopic(question!.question, records).length) {
+        const period = eventPeriod(question!.question);
+        if (period.year || period.month) return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
+      }
+      const eventAnswers = !direct && calendar && futureEventTopic(question!.question, records).length ?
+        browseAnswers(question!.question, calendar, calendarRows!) : [];
+      const needsPlan = !direct && !eventAnswers.length && needsSearchPlan(question!.question, rows, prior);
+      if (!rows.length && !eventAnswers.length && !needsPlan) return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
       if (concurrent >= maxConcurrent || previous?.pending || (!previous && sessions.size + opening >= maxSessions)) {
         throw limited("concurrency");
       }
-      rate(req, now(), true);
+      const beforeCall = () => rate(req, now(), true);
       const controller = new AbortController();
       const disconnect = () => controller.abort();
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]);
@@ -216,7 +231,24 @@ export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicAr
       if (previous) previous.pending = controller;
       else opening++;
       try {
-        const results = await answer(question!.question, rows, apiKey, budget, signal, transport, previous?.evidence.values());
+        let browse = direct;
+        let keywords: readonly string[] = [];
+        if (needsPlan) {
+          const plan = await searchPlan(question!.question, apiKey, budget, signal, transport, beforeCall);
+          if (!plan || ((topicalOverview(question!.question) || futureCalendar(question!.question)) && plan.intent !== "search")) {
+            return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
+          }
+          if (plan.intent === "search") {
+            keywords = plan.keywords;
+            rows = retrieve(records, question!.question, filters, prior, explicitCutoff, keywords);
+          } else {
+            browse = { kind: plan.intent, country: requestedCountry(question!.question, records).country };
+            rows = browseRecords(question!.question, browse, records, filters, explicitCutoff);
+          }
+        }
+        if (!rows.length && !eventAnswers.length) return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
+        const results = eventAnswers.length ? eventAnswers : browse ? browseAnswers(question!.question, browse, rows) : await answer(
+          question!.question, rows, apiKey, budget, signal, transport, previous?.evidence.values() ?? [], beforeCall, keywords);
         if (res.destroyed) return;
         if (controller.signal.reason instanceof Failure) throw controller.signal.reason;
         if (signal.aborted) throw unavailable("timeout");
