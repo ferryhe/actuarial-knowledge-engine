@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "scope": {
+    "kbId": "climate",
+    "inputRevision": "search-synthetic",
+    "inputRoot": "eba903186973ea4f8af49b5489493c569717249d3cc64db425eb24730d2830b6",
+    "cutoff": {
+      "kind": "history",
+      "through": "2026-03-31"
+    },
+    "asOf": "2026-03-31",
+    "visibility": [
+      "public",
+      "restricted"
+    ],
+    "tools": [
+      "read-evidence"
+    ],
+    "outbound": [
+      {
+        "provider": "replay",
+        "access": [
+          "public"
+        ]
+      }
+    ]
+  },
+  "trustedScope": {
+    "kbId": "climate",
+    "inputRevision": "search-synthetic",
+    "inputRoot": "eba903186973ea4f8af49b5489493c569717249d3cc64db425eb24730d2830b6",
+    "cutoff": {
+      "kind": "history",
+      "through": "2026-03-31"
+    },
+    "asOf": "2026-03-31",
+    "visibility": [
+      "public",
+      "restricted"
+    ],
+    "tools": [
+      "read-evidence"
+    ],
+    "outbound": [
+      {
+        "provider": "replay",
+        "access": [
+          "public"
+        ]
+      }
+    ]
+  },
+  "archive": {
+    "kbId": "climate",
+    "inputRevision": "search-synthetic",
+    "inputRoot": "eba903186973ea4f8af49b5489493c569717249d3cc64db425eb24730d2830b6",
+    "sources": {
+      "path": "example/sources.jsonl",
+      "sha256": "bc0d98f544cd01c204be78a6a81f1793d665409f2320ec936152beaaae9651c8"
+    },
+    "records": {
+      "path": "example/records.jsonl",
+      "sha256": "00a65b1a6094998c3539809f5eaee41953aab519d9e543eb0a6a68d7cbb6ca11"
+    }
+  },
+  "wiki": {
+    "renderScope": {
+      "kbId": "climate",
+      "inputRevision": "search-synthetic",
+      "inputRoot": "eba903186973ea4f8af49b5489493c569717249d3cc64db425eb24730d2830b6",
+      "cutoff": {
+        "kind": "history",
+        "through": "2026-03-31"
+      },
+      "asOf": "2026-03-31",
+      "visibility": [
+        "public",
+        "restricted"
+      ],
+      "tools": [
+        "read-evidence"
+      ],
+      "outbound": [
+        {
+          "provider": "replay",
+          "access": [
+            "public"
+          ]
+        }
+      ]
+    },
+    "fragments": {
+      "path": "example/fragments.jsonl",
+      "sha256": "7e01a0b3cab06b323962d90a02b6cc45a56ea352bfaff275b07eaf1ae17bb03a"
+    },
+    "pageMap": {
+      "path": "example/wiki/page-map.json",
+      "sha256": "19ee076303b5fb2576981d73f5d73cb2537083072a1e17d3b3a11c496d18d37c"
+    }
+  }
+}
