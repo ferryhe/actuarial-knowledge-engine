@@ -1,0 +1,257 @@
+import { join } from "node:path";
+import { entries, eventGroups, openArchive, sha256 } from "../../adapters/climate/src/archive.ts";
+import type { Entry } from "../../adapters/climate/src/archive.ts";
+import { isDay } from "../../domains/climate/src/archive.ts";
+
+export const catalogSha256 = "5490dd406db22d4db6c07bfc7695bb37c6c6cbf21dc2d8448d47fcba58258ccf";
+const editionIds = ["2026-07-monthly", "2026-08-1", "2026-09-2", "2026-09-3", "2026-10-4a", "2026-10-5", "2026-11-6a", "2026-12-7"];
+const site = "https://aiclimate.aiforactuaries.org";
+const pageSize = 15;
+
+export function record(item: Entry, file: string, label: string) {
+  const { issue, ref, text, source, page } = item;
+  const approvedUrl = item.urls.find(safeLink);
+  return {
+    item, label, terms: words([item.title, source, item.host, item.category, text, issue].join(" ")),
+    titleTerms: words([item.title, source, item.host].join(" ")),
+    evidence: {
+      reference: {
+        sourceId: sha256(issue + "/" + ref), sourceDigest: sha256(JSON.stringify(item)),
+        edition: issue, field: "text", start: 0, end: Buffer.byteLength(text), quoteSha256: sha256(text),
+        sourceLabel: source || "AI Climate Monitor", detailId: label + " · " + ref,
+      },
+      quote: text,
+      ...(approvedUrl && { approvedUrl }),
+      archiveUrl: site + "/data/" + file,
+      page,
+    },
+  };
+}
+export type Record = ReturnType<typeof record>;
+
+// Use only a document or article link from the verified public row.
+function safeLink(value: string) {
+  const url = new URL(value);
+  const host = url.hostname;
+  return url.protocol === "https:" && !url.username && !url.password && !url.port &&
+    (url.pathname !== "/" || Boolean(url.search)) &&
+    /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(host) &&
+    !/\.(local|internal|localhost|invalid|test|example)$/i.test(host);
+}
+
+export async function loadPublicArchive(directory: string) {
+  const { catalog, inputs, chunk } = await openArchive(join(directory, "catalog.json"), catalogSha256);
+  if (catalog.editions.map(({ issue }) => issue).join() !== editionIds.join() ||
+      catalog.editions.some(({ issue, month }) => !issue.startsWith(month + "-"))) throw new Error("Unexpected editions");
+
+  const editions = new Map(catalog.editions.map(({ issue, label }) => [issue, label]));
+  const records: Record[] = [];
+  const keys = new Set<string>();
+  function retain(item: Entry, path: string) {
+    const key = item.issue + "/" + item.ref;
+    const label = editions.get(item.issue);
+    if (!label || keys.has(key)) throw new Error("Unknown or duplicate public record");
+    keys.add(key);
+    if (item.text.trim()) records.push(record(item, path, label));
+  }
+  function page(rows: Entry[], offset: number, path: string) {
+    if (rows.length !== Math.min(pageSize, catalog.rows.length - offset)) throw new Error("Incomplete public archive page");
+    for (const [i, item] of rows.entries()) {
+      const [edition, ref, source, day] = catalog.rows[offset + i];
+      if (item.issue !== catalog.editions[edition]?.issue || item.ref !== "u" + ref || item.kind !== "updates" ||
+          item.source !== catalog.sources[source]?.[0] || item.country !== catalog.sources[source]?.[1] ||
+          (item.date ?? "") !== day) throw new Error("Public record differs from its catalogue row");
+      retain(item, path);
+    }
+  }
+
+  page(catalog.first, 0, "catalog.json");
+  for (let i = 1; i < Math.ceil(catalog.rows.length / pageSize); i++) {
+    const { data, path } = await chunk("page-" + i, entries);
+    page(data, i * pageSize, path);
+  }
+  const dates = await chunk("dates", eventGroups);
+  for (const group of dates.data) {
+    if (!group.length) throw new Error("Empty public event group");
+    for (const item of group) {
+      if (item.kind !== "events") throw new Error("Invalid public event kind");
+      retain(item, dates.path);
+    }
+  }
+  for (const edition of editionIds) {
+    const { data, path } = await chunk("summary-" + edition, entries);
+    if (!data.length) throw new Error("Empty public edition summary");
+    for (const item of data) {
+      if (item.kind !== "summary" || item.issue !== edition) throw new Error("Invalid public summary edition");
+      retain(item, path);
+    }
+  }
+
+  const manifest = Object.entries(inputs).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+    .map(([file, input]) => [file, input.jsonSha256]);
+  const candidateDigest = sha256(JSON.stringify(manifest));
+  if (candidateDigest !== "b92c4c971b008a8ab45b51994fbd14fa9a82952c04827cd4e485f4a8a6c8e229") {
+    throw new Error("Public archive manifest differs from the pinned snapshot");
+  }
+  return {
+    records, editions, snapshot: {
+      kbId: "climate", arm: "A" as const, version: 1,
+      inputRevision: "public-beta-" + catalogSha256, candidateDigest, mode: "public-beta",
+    },
+  };
+}
+
+const aliases: [RegExp, string][] = [
+  [/世界气象组织|气象组织/, "wmo"], [/世界卫生组织|世卫/, "WHO"], [/世界银行/, "world bank"],
+  [/非洲开发银行|非洲发展银行|非开行/, "afdb"], [/国际保险监督官协会/, "iais"],
+  [/绿色金融网络|央行.*绿色/, "ngfs"], [/国际能源署/, "iea"], [/联合国环境规划署/, "unep"],
+  [/联合国开发计划署/, "undp"], [/世界资源研究所/, "wri"], [/气候融资|气候金融/, "climate finance"],
+  [/农业|粮食/, "agriculture food"], [/温度|气温|升温/, "temperature"], [/高温|热浪/, "heat"],
+  [/厄尔尼诺/, "el nino"], [/拉尼娜/, "la nina"], [/疟疾/, "malaria"], [/死亡/, "deaths"],
+  [/海平面(?:上升|上涨|升高|抬升)|海面(?:上升|上涨|升高|抬升)/, "sea level rise"],
+  [/洪水|洪涝/, "flood"], [/干旱/, "drought"], [/再保险/, "reinsurance"], [/参数/, "parametric"],
+  [/保险/, "insurance"], [/巨灾|灾害/, "catastrophe"], [/损失|理赔/, "loss"],
+  [/碳市场|碳交易/, "carbon market"], [/碳信用|碳额度|碳信用额/, "carbon credit"], [/排放/, "emission"],
+  [/适应/, "adaptation"], [/韧性/, "resilience"], [/大自然|自然相关|自然风险/, "nature"],
+  [/水资源|用水|水风险/, "water"], [/莫桑比克/, "mozambique"], [/津巴布韦/, "zimbabwe"],
+  [/加拿大/, "canada"], [/非洲/, "africa"], [/中国/, "china"], [/全球/, "global"],
+  [/自主贡献|国家贡献/, "ndc"], [/第三十一届/, "cop31"], [/第三十届/, "cop30"],
+  [/(?<!十)一月|(?<!\d)1月/, "january"], [/(?<!十)二月|(?<!\d)2月/, "february"], [/三月|3月/, "march"],
+  [/四月|4月/, "april"], [/五月|5月/, "may"], [/六月|6月/, "june"],
+  [/七月|7月/, "july"], [/八月|8月/, "august"], [/九月|9月/, "september"],
+  [/十月|(?<!\d)10月/, "october"], [/十一月|(?<!\d)11月/, "november"], [/十二月|(?<!\d)12月/, "december"],
+];
+const stops = new Set(("a an and are as at be by can could did do does for from had has have how i in is it its me " +
+  "of on or our say said should that the their them then there these they this those to was we were what when where " +
+  "which who why will with would much many you your about report reported reports reporting publication published edition " +
+  "tell please summarize summary update updates latest climate monitor more further details detail explain exactly specifically specific else").split(" "));
+const months = "january february march april may june july august september october november december".split(" ");
+const monthWords = new Map(months.flatMap((month) => [[month, month], [month.slice(0, 3), month]] as const));
+monthWords.set("sept", "september");
+
+function words(text: string) {
+  const normalized = text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+  return new Set((normalized.match(/[a-z0-9]+/g) ?? []).filter((word) =>
+    word.length > 1 && (!stops.has(word) || (word === "who" && /\bWHO\b/.test(text))))
+    .map((word) => {
+      const month = monthWords.get(word);
+      if (month) return month;
+      if (word.endsWith("ies") && word.length > 5) return word.slice(0, -3) + "y";
+      return word.endsWith("s") && word.length > 4 && !word.endsWith("ss") ? word.slice(0, -1) : word;
+    }));
+}
+
+const summaryRequest = /\b(?:summari[sz]e|summary|overview|main points|key points|key findings)\b|总结|概述|要点|摘要|主要内容/iu;
+const publicationRequest = /\b(?:edition|issue|monthly report|executive summary)\b|这期|那期|月刊|期刊|第\s*\d+\s*[a-z]?\s*期|执行摘要/u;
+
+const englishMonthYear = new RegExp("\\b(" + [...monthWords.keys()].join("|") + ")\\.?\\s+(20\\d{2})\\b", "giu");
+const chineseMonths = "一 二 三 四 五 六 七 八 九 十 十一 十二".split(" ");
+const chineseMonthYear = /(?<!\d)(20\d{2})\s*年\s*(0?[1-9]|1[0-2]|十[一二]?|[一二三四五六七八九])\s*月/gu;
+
+export function observationMonths(text: string) {
+  const found = new Set(Array.from(text.matchAll(englishMonthYear), ([, month, year]) =>
+    year + "-" + (months.indexOf(monthWords.get(month.toLowerCase())!) + 1)));
+  for (const [, year, month] of text.matchAll(chineseMonthYear)) {
+    found.add(year + "-" + (Number(month) || chineseMonths.indexOf(month) + 1));
+  }
+  return found;
+}
+
+export function requestedObservationMonth(question: string) {
+  if (summaryRequest.test(question) && publicationRequest.test(question.toLowerCase())) return undefined;
+  const found = observationMonths(question);
+  return found.size === 1 ? found.values().next().value : undefined;
+}
+
+function summaryEditions(question: string, terms: string[], selected: string | null) {
+  const normalized = question.normalize("NFKC").toLowerCase();
+  const monthsNamed = terms.filter((term) => months.includes(term)).map((name) => months.indexOf(name) + 1);
+  for (const period of observationMonths(normalized)) monthsNamed.push(Number(period.slice(5)));
+  const numeric = normalized.match(/(?:^|[^\d])(\d{4})[-年\s](0?[1-9]|1[0-2])(?:月|(?=-|[^\d]|$))/u);
+  if (numeric) monthsNamed.push(Number(numeric[2]));
+  const years = [...normalized.matchAll(/(?<!\d)(20\d{2})(?!\d)/gu)].map(([year]) => year);
+  const exact = normalized.match(/\b20\d{2}-\d{2}-(?:monthly|\d+[a-z]?)\b/u)?.[0];
+  const number = normalized.match(/\b(?:edition|issue)\s+(\d+[a-z]?)\b(?!-)/u)?.[1] ??
+    normalized.match(/第\s*(\d+\s*[a-z]?)\s*期/u)?.[1].replace(/\s+/gu, "");
+  if (new Set(monthsNamed).size > 1 || new Set(years).size > 1) return [];
+  return editionIds.filter((edition) => (!selected || edition === selected) &&
+    (!exact || edition === exact) && (!number || edition.split("-")[2] === number) &&
+    (!monthsNamed.length || Number(edition.slice(5, 7)) === monthsNamed[0]) &&
+    (!years.length || edition.startsWith(years[0] + "-")));
+}
+
+const namedIssuers = [
+  /\b(?:Copernicus|C3S)\b|哥白尼/iu, /\bNOAA\b|美国国家海洋和大气管理局/iu,
+  /\bWMO\b|World Meteorological Organization|世界气象组织/iu, /\bWHO\b|World Health Organization|世界卫生组织/iu,
+  /\bAfDB\b|African Development Bank|非洲开发银行/iu, /\bNGFS\b|绿色金融网络/iu,
+  /\bIAIS\b|国际保险监督官协会/iu, /\b(?:World Bank|WBG)\b|世界银行/iu,
+];
+export function requestedIssuer(question: string) {
+  const attribution = /(?:\b(?:according\s+to|(?:what|how|when|why)\s+(?:did|does|has|have))\s+|根据|据|^)/giu;
+  for (const prefix of question.matchAll(attribution)) {
+    const target = question.slice(prefix.index + prefix[0].length);
+    const issuer = namedIssuers.find((name) => target.search(name) === 0);
+    if (issuer && !/^Who\b/u.test(target)) return issuer;
+  }
+  return undefined;
+}
+
+const locations = [
+  [/\b(?:in|across|within|over|for)\s+Canada\b|\bCanada['’]s\b|\bCanadian\b|加拿大/iu, /\b(?:Canada|Canadian)\b/iu],
+  [/\b(?:in|across|within|over|for)\s+China\b|\bChina['’]s\b|中国/iu, /\b(?:China|Chinese)\b/iu],
+  [/\b(?:in|across|within|over|for)\s+Mozambique\b|\bMozambique['’]s\b|\bMozambican\b|莫桑比克/iu, /\b(?:Mozambique|Mozambican)\b/iu],
+  [/\b(?:in|across|within|over|for)\s+Zimbabwe\b|\bZimbabwe['’]s\b|\bZimbabwean\b|津巴布韦/iu, /\b(?:Zimbabwe|Zimbabwean)\b/iu],
+] as const;
+
+export function requestedLocations(question: string) {
+  return locations.filter(([scope]) => scope.test(question)).map(([, evidence]) => evidence);
+}
+
+type FilterRows = {
+  asOf: string; edition: string | null; recordKinds: string[]; dimensions: { source?: string[]; region?: string[] };
+};
+export function retrieve(records: readonly Record[], question: string, filters: FilterRows, prior: readonly Record[],
+  explicitCutoff: boolean) {
+  const terms = [...words(question + " " + aliases.filter(([pattern]) => pattern.test(question)).map(([, en]) => en).join(" "))];
+  const topic = terms.filter((word) => !months.includes(word) && !/^\d+$/.test(word));
+  const issuer = requestedIssuer(question);
+  let scoped = records.filter(({ item }) => (!filters.edition || item.issue === filters.edition) &&
+    (!explicitCutoff || (item.kind === "updates" && item.date && item.date <= filters.asOf)) &&
+    (!filters.recordKinds.length || filters.recordKinds.includes(item.kind)) &&
+    (!issuer || issuer.test([item.source, item.host, item.text].join(" "))) &&
+    (!filters.dimensions.source?.length || filters.dimensions.source.includes(item.source)) &&
+    (!filters.dimensions.region?.length || filters.dimensions.region.includes(item.country)));
+  const summary = summaryRequest.test(question) &&
+    (publicationRequest.test(question.toLowerCase()) || !topic.length);
+  if (summary) {
+    const eligible = summaryEditions(question, terms, filters.edition);
+    const namesEdition = terms.some((term) => months.includes(term) || /^20\d{2}$/u.test(term)) ||
+      /\b(?:edition|issue)\s+\d|第\s*\d/u.test(question.toLowerCase());
+    if (!eligible.length || (namesEdition && eligible.length !== 1)) return [];
+    const edition = eligible.at(-1);
+    scoped = scoped.filter(({ item }) => item.issue === edition && item.kind === "summary");
+    const subject = topic.filter((term) => !["executive", "issue", "monthly", "main", "key", "point", "finding"].includes(term));
+    if (!subject.length) return scoped.slice(0, 3);
+    topic.splice(0, topic.length, ...subject);
+  }
+
+  // A short definite question can rely on a subject that only the preceding quote supplies.
+  const followUp = /^(?:and\s+)?(?:(?:by )?how (?:much|many)(?: (?:higher|lower|more|less))?(?: (?:was|were) (?:it|they))?|what (?:else|next))[\s?!.]*$/iu
+    .test(question) || /^(?:(?:那|所以|那么)[，,\s]*)?(?:比(?:工业化前|基准|之前|平均水平)(?:高|低)多少|(?:高了|低了|多了|少了|增加了|减少了)?多少(?:度|个百分点|百分比|米|吨|次|年|个月)?|还有什么)[？?。！!\s]*$/u.test(question);
+  const contextual = (topic.length <= 1 && !/\b[A-Z]{2,}\b/u.test(question) &&
+    /^(?:and\s+)?(?:what|which|when|where|how) (?:was|were|is|are|did|does|has) (?:the|its|that|those)\b/iu.test(question)) ||
+    (!topic.length &&
+      /^(?:what (?:about |did |does |are |is )?(?:it|that|they|this)\b|(?:why|how) (?:did |does |is |was )?(?:it|that|they|this)\b|(?:please )?(?:tell me more|explain|more detail)|那|这|它|再说|请展开|请详细)/iu.test(question));
+  if (followUp || contextual) return prior.filter((row) => scoped.includes(row)).slice(0, 3);
+  if (!topic.length) return [];
+  const frequencies = new Map(topic.map((term) => [term, scoped.filter(({ terms }) => terms.has(term)).length]));
+  return scoped.flatMap((row) => {
+    const matched = topic.filter((term) => row.terms.has(term));
+    if (!matched.length) return [];
+    const score = matched.reduce((sum, term) =>
+      sum + Math.log(1 + scoped.length / frequencies.get(term)!) * (row.titleTerms.has(term) ? 2 : 1), 0);
+    return [{ row, score: score + terms.filter((term) => !topic.includes(term) && row.terms.has(term)).length }];
+  }).sort((a, b) => b.score - a.score).slice(0, 3).map(({ row }) => row);
+}
+
+export { isDay };
