@@ -6,6 +6,7 @@ import { digest, object, text } from "./schema.ts";
 import type { Failure, InvokeOptions, InvokeRequest, LiveOptions, ModelResult, Receipt, StopReason } from "./types.ts";
 import { account, emptyUsage, reservation } from "./usage.ts";
 
+export { reservation } from "./usage.ts";
 export type * from "./types.ts";
 
 const apiVersion = "2026-10-21";

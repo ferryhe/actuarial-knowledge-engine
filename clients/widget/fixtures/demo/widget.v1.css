@@ -33,6 +33,7 @@ button:focus-visible, summary:focus-visible, textarea:focus-visible, a:focus-vis
 }
 #close { padding: 0; width: 40px; height: 40px; flex: none; font-size: 1.5rem; line-height: 1; }
 #scope { background: var(--wash); border-block: 1px solid var(--line); padding-block: 12px; }
+#description { margin-bottom: 8px; color: var(--muted); font-size: .84rem; }
 #scope button { font-size: .83rem; margin: 8px 6px 0 0; }
 #accept, #retry { color: var(--accent); }
 #chooser { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; font-size: .84rem; }

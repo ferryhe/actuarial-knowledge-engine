@@ -25,6 +25,7 @@ export type WidgetConfig = {
   apiBase: string | URL;
   site: string;
   title: string;
+  description?: string;
   locale?: "en" | "zh";
   readFilters?: (site: string) => Filters;
   filterLabels?: Readonly<Record<string, string>>;
@@ -127,7 +128,7 @@ const copy = {
   en: {
     close: "Close chat", resize: "Resize chat panel", question: "Your question", submitted: "Question", sourceId: "Source identifier", placeholder: "Ask about the selected scope",
     send: "Ask", retry: "Retry", reset: "Reset scope", source: "Source", category: "Category", knowledge: "Knowledge base", version: "Release",
-    edition: "Edition", date: "As of", current: "Latest available", all: "All permitted", archive: "Archive reference",
+    edition: "Edition", date: "As of", all: "All permitted", archive: "Archive reference",
     evidence: "View evidence", external: "Open approved source", page: "Page", result: "Verified response",
     ready: "Ready for your question.", progress: "Checking the published scope…", asking: "Checking published evidence…",
     expanding: "Checking the citation…", unavailable: "Chat or its published scope is unavailable. You can try again.",
@@ -143,7 +144,7 @@ const copy = {
   zh: {
     close: "关闭问答", resize: "调整问答面板宽度", question: "你的问题", submitted: "问题", sourceId: "来源标识", placeholder: "询问所选范围内的内容",
     send: "提问", retry: "重试", reset: "重置范围", source: "来源", category: "类别", knowledge: "知识库", version: "发布版本",
-    edition: "期次", date: "截至", current: "最新可用", all: "全部获准", archive: "档案引用",
+    edition: "期次", date: "截至", all: "全部获准", archive: "档案引用",
     evidence: "查看证据", external: "打开获准来源", page: "页码", result: "已核验回答",
     ready: "可以提问。", progress: "正在检查发布范围…", asking: "正在核查发布证据…",
     expanding: "正在核查引用…", unavailable: "问答或其发布范围暂不可用。请重试。",
@@ -177,7 +178,7 @@ export async function createWidget(config: WidgetConfig) {
   shadow.innerHTML = '<dialog aria-labelledby="title"><div id="resize" role="separator" aria-orientation="vertical" tabindex="0"></div>' +
     '<header><h2 id="title"></h2><button id="close" type="button">×</button></header>' +
     '<section id="scope"><label id="chooser" hidden><span></span><select id="scopes"></select></label>' +
-    '<dl id="filters"></dl><button id="reset" type="button"></button><button id="accept" type="button" hidden></button></section>' +
+    '<p id="description" hidden></p><dl id="filters"></dl><button id="reset" type="button"></button><button id="accept" type="button" hidden></button></section>' +
     '<div id="body"><div id="result" aria-live="polite"></div><div id="outcome"></div></div>' +
     '<div id="feedback"><p id="status" role="status" aria-live="polite" aria-atomic="true"></p>' +
     '<button id="retry" type="button" hidden></button></div>' +
@@ -205,6 +206,12 @@ export async function createWidget(config: WidgetConfig) {
   const scopes = get<HTMLSelectElement>("#scopes");
   const chooser = get<HTMLLabelElement>("#chooser");
   get("h2").textContent = config.title;
+  if (config.description) {
+    const description = get("#description");
+    description.textContent = config.description;
+    description.hidden = false;
+    dialog.setAttribute("aria-describedby", description.id);
+  }
   close.setAttribute("aria-label", text.close);
   resize.setAttribute("aria-label", text.resize);
   reset.textContent = text.reset;
@@ -250,7 +257,7 @@ export async function createWidget(config: WidgetConfig) {
     const effective = binding && expected && sameSnapshot(binding.snapshot, expected.snapshot) ? binding.filters : selected;
     add(text.knowledge, expected?.kbId ?? site);
     if (expected) add(text.version, "v" + expected.snapshot.version);
-    add(text.edition, effective.edition || text.current);
+    add(text.edition, effective.edition ?? text.all);
     if (effective.asOf) add(text.date, effective.asOf);
     if (effective.recordKinds?.length) add(text.category, effective.recordKinds.join(", "));
     for (const [key, values] of Object.entries(effective.dimensions ?? {})) {
@@ -343,7 +350,8 @@ export async function createWidget(config: WidgetConfig) {
     question.value = "";
     selected = now;
     showScope();
-    reporting(pending ? "transition" : "resetDone");
+    if (dialOpen() && status.dataset.state === "progress") void run("progress", readCurrentTurn);
+    else if (status.dataset.state !== "unavailable") reporting(pending ? "transition" : "resetDone");
   }
 
   function refreshControls() {
