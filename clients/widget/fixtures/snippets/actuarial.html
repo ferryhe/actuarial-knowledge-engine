@@ -1,0 +1,30 @@
+<style>
+  #ask-verified { position: fixed; inset: auto 20px 20px auto; z-index: 1000; border-radius: 12px; padding: 10px 15px; }
+  #ask-verified[aria-expanded="true"] { visibility: hidden; }
+  #ask-verified-status:not(:empty) { position: fixed; inset: auto 20px 67px auto; }
+</style>
+<button id="ask-verified" type="button" aria-haspopup="dialog" aria-expanded="false">💬 Ask Actuarial AI</button>
+<p id="ask-verified-status" role="status"></p>
+<script type="module">
+  // Configure approved public routes and filter readers in the host's existing site code.
+  const config = window.actuarialChatConfig;
+  const trigger = document.getElementById("ask-verified");
+  const status = document.getElementById("ask-verified-status");
+  let loaded;
+  trigger.addEventListener("click", async () => {
+    try {
+      status.textContent = "";
+      loaded ??= import("/AI-Actuarial-CaseStudy/widget.v1.js").then(async ({ createWidget }) => {
+        const widget = await createWidget({ trigger, apiBase: config.apiBase, site: config.approvedSiteSlug,
+          title: "Ask Actuarial AI", locale: config.locale, readFilters: config.readFilters,
+          filterLabels: config.filterLabels });
+        config.onFiltersChanged(widget.syncScope);
+        return widget;
+      });
+      await (await loaded).open();
+    } catch {
+      loaded = undefined;
+      status.textContent = "Chat could not load. Activate the button to retry.";
+    }
+  });
+</script>
