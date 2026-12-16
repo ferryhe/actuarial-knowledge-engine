@@ -1,0 +1,1 @@
+{"deidentified":true,"expected":"The fictional date applies to comments only.","failure":"wrong-status","id":"fictional-calendar-01","question":"What status does the fictional notice assign to the date?","reason":"A proposed date was treated as an effective date.","version":1}
