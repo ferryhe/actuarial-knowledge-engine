@@ -1,0 +1,108 @@
+{
+  "climate": {
+    "pointer": {
+      "active": {
+        "arm": "A",
+        "candidateDigest": "36f3e5026520a26753b49b9d794309ba39d75d174a7e3ba4603c60b5be34cd0e",
+        "compatibility": "7846f8b856dc6583ea258c8ef8efe21b60cee11cf6d4352db86ece17cefd0706",
+        "expiresAt": "2026-12-16T19:27:09.528Z",
+        "projectionDigest": "5c35a247f87893c3d1b24d9944cb246db35567ebad4e66e009f53ac4403b304d",
+        "releaseDigest": "42fa11858e3d7ee0182beced4057a81b14d859d6edd467617a88ab128842edd6"
+      },
+      "history": [
+        {
+          "arm": "A",
+          "candidateDigest": "36f3e5026520a26753b49b9d794309ba39d75d174a7e3ba4603c60b5be34cd0e",
+          "compatibility": "7846f8b856dc6583ea258c8ef8efe21b60cee11cf6d4352db86ece17cefd0706",
+          "expiresAt": "2026-12-16T19:27:09.528Z",
+          "projectionDigest": "5c35a247f87893c3d1b24d9944cb246db35567ebad4e66e009f53ac4403b304d",
+          "releaseDigest": "42fa11858e3d7ee0182beced4057a81b14d859d6edd467617a88ab128842edd6"
+        }
+      ],
+      "kbId": "climate",
+      "mode": "rehearsal",
+      "receiptId": "1fb98dba-d4a9-4f1e-96aa-058ebfd562c4",
+      "revoked": [],
+      "version": 1
+    },
+    "files": {
+      "manifest.json": "{\"arm\":\"A\",\"candidateDigest\":\"36f3e5026520a26753b49b9d794309ba39d75d174a7e3ba4603c60b5be34cd0e\",\"compatibility\":\"7846f8b856dc6583ea258c8ef8efe21b60cee11cf6d4352db86ece17cefd0706\",\"files\":[{\"bytes\":522,\"path\":\"index/originals/record-index.json\",\"sha256\":\"cb2da8d37dab032b8ae9b624759d5341c8835ff4f7fdeefbb36c6b037e844180\"},{\"bytes\":486,\"path\":\"index/originals/sources.jsonl\",\"sha256\":\"dc7e68d90d1c62b181d210a50e59eac3c529f7c3c81186c78ac407b3007fe1c9\"}],\"kbId\":\"climate\",\"mode\":\"rehearsal\",\"policyDigest\":\"20439fd5c90c9e1b8f8851ebf1d0004a89d016522bab77a717f7f87908f211ae\",\"scope\":{\"asOf\":\"2025-09-30\",\"cutoff\":{\"kind\":\"history\",\"through\":\"2025-09-30\"},\"inputRevision\":\"v1\",\"inputRoot\":\"0c75bafd31a7c4380033cd366a81ba6c8a94e73639637a4f8298100afb60ee9d\",\"kbId\":\"climate\",\"outbound\":[],\"tools\":[\"read-evidence\"],\"visibility\":[\"public\"]},\"version\":1,\"view\":\"238c0edd9eb3b0693f16cbc4c495e573b39521a89cf7ab6d982d9a49af85bdf2\"}\n",
+      "index/originals/record-index.json": "{\"rows\":[{\"edition\":\"2025-07\",\"fields\":[{\"aliases\":[],\"field\":\"notice\",\"text\":\"climate v1 published example data\"}],\"line\":{\"bytes\":486,\"offset\":0,\"sha256\":\"dc7e68d90d1c62b181d210a50e59eac3c529f7c3c81186c78ac407b3007fe1c9\"},\"recordDate\":null,\"recordId\":null,\"ref\":\"notice\",\"sourceDigest\":\"4f09785fa948ab68c4945da83b2457a6d91d1257c603cf11a6c113f21f401eab\",\"sourceId\":\"b8a232127c277bff7b74d5eca1b0646d647bafb75a2996a701fc60c4a6f4f3f9\"}],\"version\":1,\"view\":\"238c0edd9eb3b0693f16cbc4c495e573b39521a89cf7ab6d982d9a49af85bdf2\"}\n",
+      "index/originals/sources.jsonl": "{\"access\":\"public\",\"date\":{\"precision\":\"day\",\"role\":\"source\",\"status\":\"known\",\"value\":\"2025-07-12\"},\"digest\":\"4f09785fa948ab68c4945da83b2457a6d91d1257c603cf11a6c113f21f401eab\",\"edition\":\"2025-07\",\"fields\":{\"notice\":{\"access\":\"public\",\"text\":\"climate v1 published example data.\"}},\"id\":\"b8a232127c277bff7b74d5eca1b0646d647bafb75a2996a701fc60c4a6f4f3f9\",\"inputRevision\":\"v1\",\"kbId\":\"climate\",\"nativeKey\":\"profile/2025-07/notice\",\"publication\":\"published\",\"qualifiers\":[],\"revision\":\"v1\"}\n"
+    }
+  },
+  "fictional": {
+    "pointer": {
+      "active": {
+        "arm": "B",
+        "candidateDigest": "2c3afb2e0bb3faab2244d51b4ec724d5ec46c05d665da301608888d5c92fd61d",
+        "compatibility": "533aa879e5646fcf890b7038c65aaedb80bf76d3f905c8b8bb6e5f03d55abd08",
+        "expiresAt": "2026-12-16T19:27:09.660Z",
+        "projectionDigest": "742ae2ad1ce134135dfdc6f72a2b4e0b499387bf9f6f341277a0206d4a848f18",
+        "releaseDigest": "5e87387141bfb79fe76bf0ff4975ce7f0250d740cf9c8cb9c09b3b424e4bad7a"
+      },
+      "history": [
+        {
+          "arm": "B",
+          "candidateDigest": "2c3afb2e0bb3faab2244d51b4ec724d5ec46c05d665da301608888d5c92fd61d",
+          "compatibility": "533aa879e5646fcf890b7038c65aaedb80bf76d3f905c8b8bb6e5f03d55abd08",
+          "expiresAt": "2026-12-16T19:27:09.660Z",
+          "projectionDigest": "742ae2ad1ce134135dfdc6f72a2b4e0b499387bf9f6f341277a0206d4a848f18",
+          "releaseDigest": "5e87387141bfb79fe76bf0ff4975ce7f0250d740cf9c8cb9c09b3b424e4bad7a"
+        }
+      ],
+      "kbId": "fictional",
+      "mode": "rehearsal",
+      "receiptId": "6bd0ff2e-53ba-4f77-8682-a578f2c45c08",
+      "revoked": [],
+      "version": 1
+    },
+    "files": {
+      "manifest.json": "{\"arm\":\"B\",\"candidateDigest\":\"2c3afb2e0bb3faab2244d51b4ec724d5ec46c05d665da301608888d5c92fd61d\",\"compatibility\":\"533aa879e5646fcf890b7038c65aaedb80bf76d3f905c8b8bb6e5f03d55abd08\",\"files\":[{\"bytes\":524,\"path\":\"index/originals/record-index.json\",\"sha256\":\"009c62cec6cdd8806af9b04a987babc7f74a82052e1ee2758d1a67716b3d4217\"},{\"bytes\":490,\"path\":\"index/originals/sources.jsonl\",\"sha256\":\"d6087c3f90a044082b39aa2346210f2c781b0878b75d7106b4fe76e76360d2db\"},{\"bytes\":982,\"path\":\"index/wiki/scoped-map.json\",\"sha256\":\"60ef6b540d4abb390e9207b52808d58ca9e6529e3f6af57870c441aaff258ccd\"},{\"bytes\":76,\"path\":\"index/wiki/sections/release-notes.md\",\"sha256\":\"09a7a23c81030ca823e773fda806a4d7a526b4acad665dd3adb7b4f6fd13cafa\"}],\"kbId\":\"fictional\",\"mode\":\"rehearsal\",\"policyDigest\":\"69d3d3d10dc7358a99c1e24edcb809a8c788dace06d566d1bbb9b06221c5343b\",\"scope\":{\"asOf\":\"2025-09-30\",\"cutoff\":{\"kind\":\"history\",\"through\":\"2025-09-30\"},\"inputRevision\":\"v1\",\"inputRoot\":\"85cf425cc7139b84b374cd1218716a68e20dfe7515585d9e8d4b1f403ea750e0\",\"kbId\":\"fictional\",\"outbound\":[],\"tools\":[\"read-evidence\"],\"visibility\":[\"public\"]},\"version\":1,\"view\":\"2d70ef6ab9b025b37f5d794ed26046b0445c9d19ba65ead33f61105e3eb523c4\"}\n",
+      "index/wiki/scoped-map.json": "{\"pages\":[{\"aliases\":[],\"editorialAliases\":[],\"header\":{\"bytes\":17,\"offset\":0,\"sha256\":\"ff93c2f82fc82d21682d0277178197c6c5cd74da3a45808801392b5597616a4d\"},\"links\":[],\"sections\":[{\"aliases\":[],\"bytes\":59,\"citations\":[{\"edition\":\"2025-07\",\"end\":36,\"field\":\"notice\",\"id\":\"3502ec7be2a3333ee9b3c5587d258e4f0b445dc3bc4dfde1397c13ced8efe3d1\",\"quoteSha256\":\"65b7c87b7cf816a4a91c3d09dc38cb85f0e06d33e8f2c47012a5343deb7c5e9c\",\"ref\":\"notice\",\"sourceDigest\":\"a592e11e4a9539e4c53338129a10c494f4835a5b089db47f2818443886a83e6d\",\"sourceId\":\"a1c355c8e12e681ddf4865c97f794c23e14a06140cee975b01ab6645922d2fad\",\"start\":0}],\"claimId\":\"d42a1acebd857e40c5074a97f5f8398e621e414182e3861b34b9f317f00ca62d\",\"heading\":\"Published example\",\"offset\":17,\"sha256\":\"c8cbe43a95191bf297bcad4fa3435ef8b2dbf375c1a0a12291c9264101d60dc3\",\"text\":\"fictional v1 published example data.\"}],\"slug\":\"release-notes\",\"title\":\"Release notes\"}],\"version\":1,\"view\":\"2d70ef6ab9b025b37f5d794ed26046b0445c9d19ba65ead33f61105e3eb523c4\"}\n",
+      "index/wiki/sections/release-notes.md": "# Release notes\n\n## Published example\n\nfictional v1 published example data.\n",
+      "index/originals/record-index.json": "{\"rows\":[{\"edition\":\"2025-07\",\"fields\":[{\"aliases\":[],\"field\":\"notice\",\"text\":\"fictional v1 published example data\"}],\"line\":{\"bytes\":490,\"offset\":0,\"sha256\":\"d6087c3f90a044082b39aa2346210f2c781b0878b75d7106b4fe76e76360d2db\"},\"recordDate\":null,\"recordId\":null,\"ref\":\"notice\",\"sourceDigest\":\"a592e11e4a9539e4c53338129a10c494f4835a5b089db47f2818443886a83e6d\",\"sourceId\":\"a1c355c8e12e681ddf4865c97f794c23e14a06140cee975b01ab6645922d2fad\"}],\"version\":1,\"view\":\"2d70ef6ab9b025b37f5d794ed26046b0445c9d19ba65ead33f61105e3eb523c4\"}\n",
+      "index/originals/sources.jsonl": "{\"access\":\"public\",\"date\":{\"precision\":\"day\",\"role\":\"source\",\"status\":\"known\",\"value\":\"2025-07-12\"},\"digest\":\"a592e11e4a9539e4c53338129a10c494f4835a5b089db47f2818443886a83e6d\",\"edition\":\"2025-07\",\"fields\":{\"notice\":{\"access\":\"public\",\"text\":\"fictional v1 published example data.\"}},\"id\":\"a1c355c8e12e681ddf4865c97f794c23e14a06140cee975b01ab6645922d2fad\",\"inputRevision\":\"v1\",\"kbId\":\"fictional\",\"nativeKey\":\"profile/2025-07/notice\",\"publication\":\"published\",\"qualifiers\":[],\"revision\":\"v1\"}\n"
+    }
+  },
+  "climate-v2": {
+    "pointer": {
+      "active": {
+        "arm": "A",
+        "candidateDigest": "f3b4ad7c5a884a0dea6a4b473faead0d9c744e345aa5e689540dbfa3b17b91a3",
+        "compatibility": "7846f8b856dc6583ea258c8ef8efe21b60cee11cf6d4352db86ece17cefd0706",
+        "expiresAt": "2026-12-16T19:27:09.785Z",
+        "projectionDigest": "ed124edad042bbdd26d965ac446b92991dc188b7141c75a45e6ffa1ddb02a629",
+        "releaseDigest": "af3f54b0bc06a5e169ea658f9a63d0e3fabfb875a8407de43defdea052ade743"
+      },
+      "history": [
+        {
+          "arm": "A",
+          "candidateDigest": "f3b4ad7c5a884a0dea6a4b473faead0d9c744e345aa5e689540dbfa3b17b91a3",
+          "compatibility": "7846f8b856dc6583ea258c8ef8efe21b60cee11cf6d4352db86ece17cefd0706",
+          "expiresAt": "2026-12-16T19:27:09.785Z",
+          "projectionDigest": "ed124edad042bbdd26d965ac446b92991dc188b7141c75a45e6ffa1ddb02a629",
+          "releaseDigest": "af3f54b0bc06a5e169ea658f9a63d0e3fabfb875a8407de43defdea052ade743"
+        },
+        {
+          "arm": "A",
+          "candidateDigest": "36f3e5026520a26753b49b9d794309ba39d75d174a7e3ba4603c60b5be34cd0e",
+          "compatibility": "7846f8b856dc6583ea258c8ef8efe21b60cee11cf6d4352db86ece17cefd0706",
+          "expiresAt": "2026-12-16T19:27:09.528Z",
+          "projectionDigest": "5c35a247f87893c3d1b24d9944cb246db35567ebad4e66e009f53ac4403b304d",
+          "releaseDigest": "42fa11858e3d7ee0182beced4057a81b14d859d6edd467617a88ab128842edd6"
+        }
+      ],
+      "kbId": "climate",
+      "mode": "rehearsal",
+      "receiptId": "e552807c-2730-4f16-8fa1-941148c37ce4",
+      "revoked": [],
+      "version": 2
+    },
+    "files": {
+      "manifest.json": "{\"arm\":\"A\",\"candidateDigest\":\"f3b4ad7c5a884a0dea6a4b473faead0d9c744e345aa5e689540dbfa3b17b91a3\",\"compatibility\":\"7846f8b856dc6583ea258c8ef8efe21b60cee11cf6d4352db86ece17cefd0706\",\"files\":[{\"bytes\":522,\"path\":\"index/originals/record-index.json\",\"sha256\":\"0a59c40ebff4c1261dcd1d75315211733634abdcf81d37a460ed2430ae6bb4e6\"},{\"bytes\":486,\"path\":\"index/originals/sources.jsonl\",\"sha256\":\"754aec21603226c31070ea68ac063cf421ee740f7eec658d55d9bc2f1d626895\"}],\"kbId\":\"climate\",\"mode\":\"rehearsal\",\"policyDigest\":\"20439fd5c90c9e1b8f8851ebf1d0004a89d016522bab77a717f7f87908f211ae\",\"scope\":{\"asOf\":\"2025-09-30\",\"cutoff\":{\"kind\":\"history\",\"through\":\"2025-09-30\"},\"inputRevision\":\"v2\",\"inputRoot\":\"05bfeedcdb46b8bcf6cf6cf36941f0b89df855cc1ad796f15088df26ef702609\",\"kbId\":\"climate\",\"outbound\":[],\"tools\":[\"read-evidence\"],\"visibility\":[\"public\"]},\"version\":1,\"view\":\"845fc13ab4f97a0f0bebe47db5600549cb688e997a838d3f7f38524e3f9ca459\"}\n",
+      "index/originals/record-index.json": "{\"rows\":[{\"edition\":\"2025-07\",\"fields\":[{\"aliases\":[],\"field\":\"notice\",\"text\":\"climate v2 published example data\"}],\"line\":{\"bytes\":486,\"offset\":0,\"sha256\":\"754aec21603226c31070ea68ac063cf421ee740f7eec658d55d9bc2f1d626895\"},\"recordDate\":null,\"recordId\":null,\"ref\":\"notice\",\"sourceDigest\":\"c34e35b8dcb3fb5f29937188edf888e5a5963ee7dec6b77ee126f4b4b33aaef5\",\"sourceId\":\"686bb716962a7b5431e801205fd703f298b6e41e9509f457e7122c503b23b4c0\"}],\"version\":1,\"view\":\"845fc13ab4f97a0f0bebe47db5600549cb688e997a838d3f7f38524e3f9ca459\"}\n",
+      "index/originals/sources.jsonl": "{\"access\":\"public\",\"date\":{\"precision\":\"day\",\"role\":\"source\",\"status\":\"known\",\"value\":\"2025-07-12\"},\"digest\":\"c34e35b8dcb3fb5f29937188edf888e5a5963ee7dec6b77ee126f4b4b33aaef5\",\"edition\":\"2025-07\",\"fields\":{\"notice\":{\"access\":\"public\",\"text\":\"climate v2 published example data.\"}},\"id\":\"686bb716962a7b5431e801205fd703f298b6e41e9509f457e7122c503b23b4c0\",\"inputRevision\":\"v2\",\"kbId\":\"climate\",\"nativeKey\":\"profile/2025-07/notice\",\"publication\":\"published\",\"qualifiers\":[],\"revision\":\"v2\"}\n"
+    }
+  }
+}
