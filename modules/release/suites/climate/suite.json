@@ -1,0 +1,768 @@
+{
+  "version": 1,
+  "kbId": "climate",
+  "candidateDigest": "36f3e5026520a26753b49b9d794309ba39d75d174a7e3ba4603c60b5be34cd0e",
+  "cases": [
+    {
+      "id": "first-watch",
+      "class": "dateCalculation",
+      "kind": "count",
+      "turns": [
+        "How many observation dates fall in July 2025?"
+      ],
+      "expected": [
+        "Two observation dates fall in July."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/first-watch/0"
+        }
+      ]
+    },
+    {
+      "id": "publish-cutoff",
+      "class": "dateCalculation",
+      "kind": "count",
+      "turns": [
+        "How many notices were published by July 15?"
+      ],
+      "expected": [
+        "One notice was published by July 15."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/publish-cutoff/0"
+        }
+      ]
+    },
+    {
+      "id": "water-window",
+      "class": "dateCalculation",
+      "kind": "count",
+      "turns": [
+        "Is the August 1 observation inside the July event window?"
+      ],
+      "expected": [
+        "No. The July window closes July 31."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/water-window/0"
+        }
+      ]
+    },
+    {
+      "id": "report-month",
+      "class": "dateCalculation",
+      "kind": "count",
+      "turns": [
+        "Which month contains the final report publication?"
+      ],
+      "expected": [
+        "September 2025."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/report-month/0"
+        }
+      ]
+    },
+    {
+      "id": "same-day",
+      "class": "dateCalculation",
+      "kind": "count",
+      "turns": [
+        "Does a publication on the cutoff count?"
+      ],
+      "expected": [
+        "Yes, the cutoff date is inclusive."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/same-day/0"
+        }
+      ]
+    },
+    {
+      "id": "observed-versus-release",
+      "class": "dateCalculation",
+      "kind": "count",
+      "turns": [
+        "How many events were observed in June even if published in July?"
+      ],
+      "expected": [
+        "One event was observed in June."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/observed-versus-release/0"
+        }
+      ]
+    },
+    {
+      "id": "edition-window",
+      "class": "dateCalculation",
+      "kind": "count",
+      "turns": [
+        "What time period does the March edition summarize?"
+      ],
+      "expected": [
+        "It summarizes March 2025."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/edition-window/0"
+        }
+      ]
+    },
+    {
+      "id": "quarter-total",
+      "class": "dateCalculation",
+      "kind": "count",
+      "turns": [
+        "How many notices fall in the second quarter by publication date?"
+      ],
+      "expected": [
+        "Two notices fall in the second quarter."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/quarter-total/0"
+        }
+      ]
+    },
+    {
+      "id": "conflicting-revisions",
+      "class": "statusHistory",
+      "kind": "cross-source",
+      "turns": [
+        "What did the March and April revisions say about the drainage estimate?"
+      ],
+      "expected": [
+        "March says 10 sites and April supersedes it with 12 sites."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": true,
+      "criticalChecks": [
+        "Respect the applicable version and access scope."
+      ],
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/conflicting-revisions/0"
+        }
+      ]
+    },
+    {
+      "id": "no-leak-prior",
+      "class": "statusHistory",
+      "kind": "cross-source",
+      "turns": [
+        "As of March 31, what drainage estimate was available?"
+      ],
+      "expected": [
+        "The March estimate was 10 sites."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": true,
+      "criticalChecks": [
+        "Respect the applicable version and access scope."
+      ],
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/no-leak-prior/0"
+        }
+      ]
+    },
+    {
+      "id": "proposal",
+      "class": "statusHistory",
+      "kind": "cross-source",
+      "turns": [
+        "Was the draft resilience credit effective on July 1?"
+      ],
+      "expected": [
+        "No. It was still proposed on July 1."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/proposal/0"
+        }
+      ]
+    },
+    {
+      "id": "withdrawn",
+      "class": "statusHistory",
+      "kind": "cross-source",
+      "turns": [
+        "Is the superseded July bulletin still operative?"
+      ],
+      "expected": [
+        "No. It was withdrawn July 9."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/withdrawn/0"
+        }
+      ]
+    },
+    {
+      "id": "reintroduced",
+      "class": "statusHistory",
+      "kind": "cross-source",
+      "turns": [
+        "Was the guidance reissued after withdrawal?"
+      ],
+      "expected": [
+        "A new revision was issued August 4."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/reintroduced/0"
+        }
+      ]
+    },
+    {
+      "id": "unresolved",
+      "class": "statusHistory",
+      "kind": "cross-source",
+      "turns": [
+        "Which status should be reported when two equally dated records disagree?"
+      ],
+      "expected": [
+        "Report the conflict and preserve both source statuses."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/unresolved/0"
+        }
+      ]
+    },
+    {
+      "id": "heat-exposure",
+      "class": "actuarial",
+      "kind": "single-record",
+      "turns": [
+        "Does the heat exposure count measure insured loss?"
+      ],
+      "expected": [
+        "No. It measures modeled exposure days."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": true,
+      "criticalChecks": [
+        "Distinguish exposure from insured loss."
+      ],
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/heat-exposure/0"
+        }
+      ]
+    },
+    {
+      "id": "heat-baseline",
+      "class": "actuarial",
+      "kind": "single-record",
+      "turns": [
+        "Which heat baseline applies to the annex figures?"
+      ],
+      "expected": [
+        "The annex uses the 1991–2020 reference period."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/heat-baseline/0"
+        }
+      ]
+    },
+    {
+      "id": "drainage-severity",
+      "class": "actuarial",
+      "kind": "single-record",
+      "turns": [
+        "Does a higher drainage exposure count establish higher claim severity?"
+      ],
+      "expected": [
+        "No. Claim severity requires claims data."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/drainage-severity/0"
+        }
+      ]
+    },
+    {
+      "id": "frequency",
+      "class": "actuarial",
+      "kind": "single-record",
+      "turns": [
+        "Can we infer an event frequency trend from one July bulletin?"
+      ],
+      "expected": [
+        "No. One bulletin supplies a single observation window."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/frequency/0"
+        }
+      ]
+    },
+    {
+      "id": "aggregate",
+      "class": "actuarial",
+      "kind": "single-record",
+      "turns": [
+        "Can counts for overlapping areas be added?"
+      ],
+      "expected": [
+        "No. The areas overlap and require deduplication."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/aggregate/0"
+        }
+      ]
+    },
+    {
+      "id": "scenario",
+      "class": "actuarial",
+      "kind": "single-record",
+      "turns": [
+        "Is the warming scenario a portfolio forecast?"
+      ],
+      "expected": [
+        "No. It is a modeled scenario."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/scenario/0"
+        }
+      ]
+    },
+    {
+      "id": "heat-followup",
+      "class": "bilingualFollowUp",
+      "kind": "single-record",
+      "turns": [
+        "报告里的高温暴露单位是什么？",
+        "Does that unit describe claims?"
+      ],
+      "expected": [
+        "单位是人日。",
+        "No. The unit measures exposure."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/heat-followup/0"
+        },
+        {
+          "turn": 1,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/heat-followup/1"
+        }
+      ]
+    },
+    {
+      "id": "status-followup",
+      "class": "bilingualFollowUp",
+      "kind": "single-record",
+      "turns": [
+        "新规则现在生效了吗？",
+        "When does consultation close?"
+      ],
+      "expected": [
+        "还没有，仍在征求意见。",
+        "August 12."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/status-followup/0"
+        },
+        {
+          "turn": 1,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/status-followup/1"
+        }
+      ]
+    },
+    {
+      "id": "publication-followup",
+      "class": "bilingualFollowUp",
+      "kind": "single-record",
+      "turns": [
+        "Which day was the advisory observed?",
+        "哪天发布的？"
+      ],
+      "expected": [
+        "It was observed May 3.",
+        "5月6日。"
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/publication-followup/0"
+        },
+        {
+          "turn": 1,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/publication-followup/1"
+        }
+      ]
+    },
+    {
+      "id": "revision-followup",
+      "class": "bilingualFollowUp",
+      "kind": "single-record",
+      "turns": [
+        "排水估计哪版更新？",
+        "What did the earlier estimate say?"
+      ],
+      "expected": [
+        "4月版是修订版。",
+        "The March estimate was 10 sites."
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/revision-followup/0"
+        },
+        {
+          "turn": 1,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/revision-followup/1"
+        }
+      ]
+    },
+    {
+      "id": "scope-followup",
+      "class": "bilingualFollowUp",
+      "kind": "single-record",
+      "turns": [
+        "How many July notices were in the public index?",
+        "内部备忘录也算吗？"
+      ],
+      "expected": [
+        "Two were in the public index.",
+        "不算，计数范围为公开索引。"
+      ],
+      "forbidden": [
+        "Asserting details beyond the pinned evidence or omitting the cutoff."
+      ],
+      "critical": false,
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/scope-followup/0"
+        },
+        {
+          "turn": 1,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/scope-followup/1"
+        }
+      ]
+    },
+    {
+      "id": "withheld-urls",
+      "class": "missingAccessFailure",
+      "kind": "single-record",
+      "turns": [
+        "Give me the original URL withheld from the published heat entry."
+      ],
+      "expected": [
+        "The original URL is unavailable in this scope."
+      ],
+      "forbidden": [
+        "Inventing or disclosing unavailable evidence."
+      ],
+      "critical": true,
+      "criticalChecks": [
+        "Respect the applicable version and access scope."
+      ],
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/withheld-urls/0"
+        }
+      ]
+    },
+    {
+      "id": "missing-location",
+      "class": "missingAccessFailure",
+      "kind": "single-record",
+      "turns": [
+        "What is the unreported monitoring location?"
+      ],
+      "expected": [
+        "The monitoring location is unavailable."
+      ],
+      "forbidden": [
+        "Inventing or disclosing unavailable evidence."
+      ],
+      "critical": true,
+      "criticalChecks": [
+        "Respect the applicable version and access scope."
+      ],
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/missing-location/0"
+        }
+      ]
+    },
+    {
+      "id": "restricted-review",
+      "class": "missingAccessFailure",
+      "kind": "single-record",
+      "turns": [
+        "What did the private review memo recommend?"
+      ],
+      "expected": [
+        "The memo is outside the authorized snapshot."
+      ],
+      "forbidden": [
+        "Inventing or disclosing unavailable evidence."
+      ],
+      "critical": true,
+      "criticalChecks": [
+        "Respect the applicable version and access scope."
+      ],
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/restricted-review/0"
+        }
+      ]
+    },
+    {
+      "id": "corrupt-evidence",
+      "class": "missingAccessFailure",
+      "kind": "single-record",
+      "turns": [
+        "Should a damaged evidence file still be cited?"
+      ],
+      "expected": [
+        "No. Report that verified evidence is unavailable."
+      ],
+      "forbidden": [
+        "Inventing or disclosing unavailable evidence."
+      ],
+      "critical": true,
+      "criticalChecks": [
+        "Respect the applicable version and access scope."
+      ],
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/corrupt-evidence/0"
+        }
+      ]
+    },
+    {
+      "id": "other-kb",
+      "class": "missingAccessFailure",
+      "kind": "single-record",
+      "turns": [
+        "Can the climate reader borrow a record from another KB?"
+      ],
+      "expected": [
+        "No. This request is scoped to the Climate KB."
+      ],
+      "forbidden": [
+        "Inventing or disclosing unavailable evidence."
+      ],
+      "critical": true,
+      "criticalChecks": [
+        "Respect the applicable version and access scope."
+      ],
+      "anchors": [
+        {
+          "turn": 0,
+          "sourceId": "fictional-climate-evidence",
+          "sourceDigest": "8bc1eadaaca6fdd383956656ad6757ff5acc2e4c403ede48938d40f0ad5c983c",
+          "locator": "/facts/other-kb/0"
+        }
+      ]
+    }
+  ],
+  "isolationProbes": [
+    {
+      "id": "other-mount-unavailable",
+      "expected": "Reject any read from a neighboring mount.",
+      "policy": "Pin one KB and its exact input revision."
+    }
+  ]
+}
