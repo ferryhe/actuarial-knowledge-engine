@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "kbId": "climate",
+  "revision": "demo-v1",
+  "asOf": "2025-03-31",
+  "edition": "march",
+  "tools": [
+    "search-wiki"
+  ],
+  "visibility": [
+    "public"
+  ],
+  "dimensions": {
+    "sector": [
+      "life"
+    ]
+  }
+}
