@@ -1,0 +1,320 @@
+openapi: 3.1.0
+info:
+  title: Actuarial Knowledge Engine chat API
+  version: 1.0.0
+  description: Verified extracts from a site-bound, approved snapshot.
+security:
+  - {}
+  - SiteBearer: []
+paths:
+  /healthz:
+    get:
+      security: []
+      operationId: checkHealth
+      responses:
+        '200':
+          description: HTTP process is accepting requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {const: ok}
+  /readyz:
+    get:
+      security: []
+      operationId: checkReadiness
+      responses:
+        '200':
+          description: At least one configured release mount opens. Other sites can be unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Readiness'}
+        '503':
+          description: No configured mount opens.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Readiness'}
+  /v1/sites/{site}/capabilities:
+    parameters:
+      - $ref: '#/components/parameters/Site'
+    get:
+      operationId: getCapabilities
+      responses:
+        '200':
+          description: The current site grant and published snapshot support these capabilities.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, status, site, kbId, capabilities, snapshot]
+                properties:
+                  version: {const: 1}
+                  status: {const: ready}
+                  site: {type: string}
+                  kbId: {type: string}
+                  capabilities:
+                    type: array
+                    items: {enum: [single-kb, sessions, evidence]}
+                  snapshot: {$ref: '#/components/schemas/Snapshot'}
+        '403': {$ref: '#/components/responses/Denied'}
+        '429': {$ref: '#/components/responses/Throttled'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/sites/{site}/questions:
+    parameters:
+      - $ref: '#/components/parameters/Site'
+    post:
+      operationId: askQuestion
+      parameters:
+        - $ref: '#/components/parameters/Caller'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Question'}
+      responses:
+        '200':
+          description: Verified extracts or a fixed insufficient-evidence outcome.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/VerifiedQuestion'
+                  - allOf:
+                      - $ref: '#/components/schemas/Failure'
+                      - properties:
+                          status: {const: insufficient_evidence}
+        '400':
+          description: Invalid JSON, request fields or filter values.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Failure'}
+        '403': {$ref: '#/components/responses/Denied'}
+        '413':
+          description: Request exceeds the configured byte limit.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Failure'}
+        '429': {$ref: '#/components/responses/Throttled'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/sites/{site}/evidence/{session}/{evidence}:
+    parameters:
+      - $ref: '#/components/parameters/Site'
+      - $ref: '#/components/parameters/Session'
+      - name: evidence
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/Handle'}
+    get:
+      operationId: expandEvidence
+      parameters:
+        - $ref: '#/components/parameters/Caller'
+      responses:
+        '200':
+          description: The original quote and scoped reference from the current verified turn.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Verified'
+                  - type: object
+                    required: [evidence]
+                    properties:
+                      evidence:
+                        type: object
+                        required: [reference, quote]
+                        properties:
+                          reference: {$ref: '#/components/schemas/Reference'}
+                          quote: {type: string}
+        '403': {$ref: '#/components/responses/Denied'}
+        '429': {$ref: '#/components/responses/Throttled'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/sites/{site}/sessions/{session}:
+    parameters:
+      - $ref: '#/components/parameters/Site'
+      - $ref: '#/components/parameters/Session'
+    delete:
+      operationId: resetSession
+      parameters:
+        - $ref: '#/components/parameters/Caller'
+      responses:
+        '200':
+          description: Session was cleared and any in-flight completion was invalidated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, requestId, session]
+                properties:
+                  status: {const: reset}
+                  requestId: {$ref: '#/components/schemas/Handle'}
+                  session: {$ref: '#/components/schemas/Handle'}
+        '403': {$ref: '#/components/responses/Denied'}
+        '429': {$ref: '#/components/responses/Throttled'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+components:
+  securitySchemes:
+    SiteBearer:
+      type: http
+      scheme: bearer
+      description: Required on token-only sites. The grant is valid only for sites that explicitly configure it.
+  parameters:
+    Site:
+      name: site
+      in: path
+      required: true
+      description: Selects a configured route. Authorization is resolved separately.
+      schema: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,63}$'}
+    Session:
+      name: session
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Handle'}
+    Caller:
+      name: X-Chat-Caller
+      in: header
+      required: false
+      description: Required for a public caller when presenting a session. Use the token grant for token sessions.
+      schema: {$ref: '#/components/schemas/Handle'}
+  responses:
+    Denied:
+      description: Site, origin, token, session, version transition, filters or evidence denied.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Failure'}
+    Throttled:
+      description: Rate, concurrency, session capacity or spend limit reached.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Failure'}
+    Unavailable:
+      description: Mount, provider, handler or current scope unavailable. Answer text is absent.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Failure'}
+  schemas:
+    Handle:
+      type: string
+      pattern: '^[a-f0-9]{48}$'
+    Digest:
+      type: string
+      pattern: '^[a-f0-9]{64}$'
+    Date:
+      type: string
+      format: date
+    Question:
+      type: object
+      additionalProperties: false
+      required: [question]
+      properties:
+        question: {type: string, minLength: 1, maxLength: 4000}
+        filters: {$ref: '#/components/schemas/Filters'}
+        session: {$ref: '#/components/schemas/Handle'}
+        transition:
+          const: true
+          description: Present a current session handle from the prior version and request a fresh session for the newly active version.
+      dependentRequired:
+        transition: [session]
+    Filters:
+      type: object
+      additionalProperties: false
+      properties:
+        asOf: {$ref: '#/components/schemas/Date'}
+        edition: {type: string}
+        visibility:
+          type: array
+          uniqueItems: true
+          items: {enum: [public, restricted]}
+        recordKinds:
+          type: array
+          uniqueItems: true
+          items: {type: string}
+        dimensions:
+          type: object
+          additionalProperties:
+            type: array
+            uniqueItems: true
+            items: {type: string}
+    EffectiveFilters:
+      type: object
+      additionalProperties: false
+      required: [asOf, edition, visibility, recordKinds, dimensions]
+      properties:
+        asOf: {$ref: '#/components/schemas/Date'}
+        edition: {type: [string, 'null']}
+        visibility:
+          type: array
+          items: {enum: [public, restricted]}
+        recordKinds:
+          type: array
+          items: {type: string}
+        dimensions:
+          type: object
+          additionalProperties:
+            type: array
+            items: {type: string}
+    Snapshot:
+      type: object
+      required: [kbId, version, inputRevision, candidateDigest, arm]
+      properties:
+        kbId: {type: string}
+        version: {type: integer, minimum: 1}
+        inputRevision: {type: string}
+        candidateDigest: {$ref: '#/components/schemas/Digest'}
+        arm: {enum: [A, B]}
+    Reference:
+      type: object
+      required: [sourceId, sourceDigest, edition, field, start, end, quoteSha256]
+      properties:
+        sourceId: {$ref: '#/components/schemas/Digest'}
+        sourceDigest: {$ref: '#/components/schemas/Digest'}
+        edition: {type: string}
+        field: {type: string}
+        start: {type: integer, minimum: 0}
+        end: {type: integer, minimum: 1}
+        quoteSha256: {$ref: '#/components/schemas/Digest'}
+    Verified:
+      type: object
+      required: [status, requestId, snapshot, filters]
+      properties:
+        status: {const: verified}
+        requestId: {$ref: '#/components/schemas/Handle'}
+        snapshot: {$ref: '#/components/schemas/Snapshot'}
+        filters: {$ref: '#/components/schemas/EffectiveFilters'}
+    VerifiedQuestion:
+      allOf:
+        - $ref: '#/components/schemas/Verified'
+        - type: object
+          required: [session, answers]
+          properties:
+            session: {$ref: '#/components/schemas/Handle'}
+            caller:
+              $ref: '#/components/schemas/Handle'
+              description: Public caller credential returned upon creation of the public conversation.
+            answers:
+              type: array
+              minItems: 1
+              maxItems: 8
+              items:
+                type: object
+                required: [text, evidence]
+                properties:
+                  text: {type: string}
+                  evidence: {$ref: '#/components/schemas/Handle'}
+    Failure:
+      type: object
+      additionalProperties: false
+      required: [status, code, requestId]
+      properties:
+        status: {enum: [invalid, denied, rate_limited, unavailable, insufficient_evidence]}
+        code: {type: string}
+        requestId: {$ref: '#/components/schemas/Handle'}
+    Readiness:
+      type: object
+      required: [status, sites]
+      properties:
+        status: {enum: [ready, unavailable]}
+        sites:
+          type: object
+          additionalProperties: {type: boolean}
