@@ -35,11 +35,12 @@ async function ledger() {
   return { path: join(directory, "budget.sqlite"), clean: () => rm(directory, { recursive: true, force: true }) };
 }
 const date = (value: string) => Date.parse(value);
-const reply = (quote: string, id = 1, answer = "") => Response.json({
+const replyText = (text: string) => Response.json({
   model: modelId, type: "message", stop_reason: "end_turn", usage: { input_tokens: 600, output_tokens: 75 },
   content: [{ type: "thinking", thinking: "fixture-only hidden reasoning" },
-    { type: "text", text: JSON.stringify([{ id, quote, answer }]) }],
+    { type: "text", text }],
 });
+const reply = (quote: string, id = 1, answer = "") => replyText(JSON.stringify([{ id, quote, answer }]));
 
 test("reserve durably at the hard boundary, refund known fees, retain crossing-midnight unknowns and reopen", async () => {
   const volume = await ledger();
@@ -486,3 +487,68 @@ test("equivalent English and spaced Chinese summary questions preserve the selec
       await host.close();
     }
   });
+
+test("IAA same-origin browser evidence GET works without an Origin header", async () => {
+  const host = await serverFor(async () => reply(answerText));
+  try {
+    const questions = { question: english, filters: { edition: second } };
+    const iaa = await (await host.ask(questions, undefined, b)).json();
+    const pages = await (await host.ask(questions)).json();
+    const path = (turn: typeof iaa) => "evidence/" + turn.session + "/" + turn.answers[0].evidence;
+    const withoutOrigin = (turn: typeof iaa, caller: string) => fetch(host.api + path(turn),
+      { headers: { "x-chat-caller": caller } });
+
+    const proof = await withoutOrigin(iaa, iaa.caller);
+    assert.equal(proof.status, 200);
+    assert.equal(proof.headers.get("access-control-allow-origin"), null);
+    assert.equal((await proof.json()).evidence.quote, answerText);
+    assert.equal((await withoutOrigin(iaa, pages.caller)).status, 403);
+    assert.equal((await withoutOrigin(pages, pages.caller)).status, 403);
+    assert.equal((await host.get(path(iaa), a, iaa.caller)).status, 403);
+    assert.equal((await host.get(path(iaa), "https://other.example", iaa.caller)).status, 403);
+    assert.equal((await host.get(path(pages), a, pages.caller)).status, 200);
+    assert.equal((await host.get(path(iaa), b, iaa.caller)).headers.get("access-control-allow-origin"), b);
+
+    const headers = { "x-chat-caller": iaa.caller };
+    assert.equal((await fetch(host.api + "sessions/" + iaa.session, { method: "DELETE", headers })).status, 403);
+    assert.equal((await fetch(host.api + "questions", {
+      method: "POST", headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ question: "By how much?", session: iaa.session }),
+    })).status, 403);
+    assert.equal((await fetch(host.api + "sessions/" + iaa.session,
+      { method: "DELETE", headers: { ...headers, origin: b } })).status, 200);
+    assert.equal((await withoutOrigin(iaa, iaa.caller)).status, 403);
+  } finally {
+    await host.close();
+  }
+});
+
+test("the Pages follow-up accepts one final JSON selection after model prose", async () => {
+  const verified = JSON.stringify([{ id: 1, quote: answerText }]);
+  let output = verified;
+  const host = await serverFor(async () => replyText(output));
+  try {
+    const initial = await (await host.ask({ question: english, filters: { edition: second } })).json();
+    const follow = () => host.ask({ question: "By how much?", session: initial.session }, initial.caller);
+    const preface = "The question \"By how much?\" is a follow-up referring to the previous quote, which gives the figure.\n\n";
+    output = preface + verified;
+    const continued = await follow();
+    assert.equal(continued.status, 200);
+    const turn = await continued.json();
+    assert.equal(turn.session, initial.session);
+    assert.deepEqual(turn.answers.map(({ text }: { text: string }) => text), [answerText]);
+    const proof = await (await host.get("evidence/" + turn.session + "/" + turn.answers[0].evidence, a, initial.caller)).json();
+    assert.equal(proof.evidence.quote, answerText);
+    assert.equal(proof.evidence.reference.quoteSha256, sha256(answerText));
+
+    for (const ambiguous of [preface + "[]\n\n" + verified, preface + verified + "\n\nMore text.",
+      preface + verified.slice(0, -1), "[]\n\n" + verified]) {
+      output = ambiguous;
+      assert.equal((await follow()).status, 503);
+    }
+    output = preface + JSON.stringify([{ id: 1, quote: "A made-up sentence without an approved citation." }]);
+    assert.equal((await (await follow()).json()).status, "insufficient_evidence");
+  } finally {
+    await host.close();
+  }
+});

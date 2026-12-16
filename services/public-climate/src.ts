@@ -13,7 +13,8 @@ import { answer, BudgetLimit } from "./model.ts";
 import type { Evidence } from "./model.ts";
 
 const prefix = "/v1/sites/climate/";
-const origins = new Set(["https://ferryhe.github.io", "https://aiclimate.aiforactuaries.org"]);
+const iaaOrigin = "https://aiclimate.aiforactuaries.org";
+const origins = new Set(["https://ferryhe.github.io", iaaOrigin]);
 const maxBody = 16_384;
 const sessionMs = 15 * 60_000;
 const timeoutMs = 12_000;
@@ -179,7 +180,9 @@ export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicAr
       const key = questions ? question?.session : path[1];
       prune(now());
       const previous = key ? sessions.get(key) : undefined;
-      if ((key && (!previous || previous.origin !== origin || !handle(caller) ||
+      // Same-origin browser GETs can omit Origin. The original IAA session still requires its caller.
+      const sameOriginEvidence = evidenceRoute && origin === undefined && previous?.origin === iaaOrigin;
+      if ((key && (!previous || (previous.origin !== origin && !sameOriginEvidence) || !handle(caller) ||
           !timingSafeEqual(Buffer.from(previous.caller), Buffer.from(caller)))) || (!key && caller !== undefined)) throw denied("session");
       if (reset) {
         sessions.delete(key!);
