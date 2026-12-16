@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Climate Monitor · Widget demo</title>
+  <link rel="stylesheet" href="demo.css">
+  <script type="module" src="demo.js"></script>
+</head>
+<body data-site="climate" data-chat-base="__CHAT_BASE__">
+  <header class="site-header">
+    <div class="bar">
+      <a href="./" class="brand"><span aria-hidden="true" class="mark">◈</span>AI Climate Monitor</a>
+      <nav aria-label="Main navigation"><a href="#coverage">Coverage</a><a href="#records">Publications</a>
+        <a href="../AI-Actuarial-CaseStudy/">Other demo</a></nav>
+      <button id="theme" type="button" aria-pressed="false">Dark mode</button>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="intro">
+      <h1>Climate risk around the world</h1>
+      <p>Explore a synthetic monthly monitor and its published evidence.</p>
+    </section>
+    <section id="coverage" class="explorer" aria-label="Coverage">
+      <div class="box filters">
+        <h2>Filters</h2>
+        <label>Edition<select id="edition"><option value="2025-07">July 2025</option><option value="2025-06">June 2025</option><option value="">Latest available</option></select></label>
+        <label>As of<input type="date" id="as-of" value="2025-07-31"></label>
+        <label>Region<select id="source"><option value="global">Global</option><option value="local">Local</option></select></label>
+        <label>Category<select id="category"><option value="bulletin">Bulletin</option><option value="report">Report</option></select></label>
+        <p id="selection" role="status"></p>
+      </div>
+      <div class="box map">
+        <h2>Coverage globe</h2>
+        <div class="map-stage">
+          <div id="globe" class="globe" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="map-tools"><button id="globe-minus" type="button" aria-label="Zoom out">−</button>
+            <button id="globe-plus" type="button" aria-label="Zoom in">+</button><output id="globe-scale">100%</output></div>
+        </div>
+      </div>
+      <div class="box featured">
+        <h2>Monthly monitor</h2>
+        <p>A preview of the archive reader using synthetic monthly records.</p>
+        <a href="#records">Browse publications</a>
+      </div>
+    </section>
+    <section id="records">
+      <h2>Publications</h2>
+      <div class="box" id="publication-list">
+        <article><h3>July 2025 climate bulletin</h3>
+          <p>Global reporting · Synthetic archive sample</p></article>
+      </div>
+      <button id="more" type="button">Load more publications</button>
+    </section>
+  </main>
+  <button id="ask-widget" type="button" aria-haspopup="dialog" aria-expanded="false">💬 Ask Climate AI</button>
+  <p id="launch-status" role="status"></p>
+</body>
+</html>
