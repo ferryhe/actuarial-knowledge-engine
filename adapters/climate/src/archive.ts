@@ -6,17 +6,26 @@ import { gunzipSync } from "node:zlib";
 export type ImportRequest = { version: 1; catalogPath: string; inputRevision: string; catalogSha256: string };
 export type Edition = { issue: string; label: string; month: string };
 type Kind = "updates" | "events" | "summary";
+type SummaryLink = { title: string; url: string; related?: boolean };
+type SummarySection = { start: number; links: SummaryLink[] };
 type Metric = { value: string; label: string };
 export type Entry = {
   issue: string; ref: string; kind: Kind; source: string; country: string; title: string; text: string;
   host: string; dateLabel: string; date?: string; endDate?: string; category: string;
   number?: number; urls: string[]; metrics: Metric[]; labels?: string; citation?: string;
-  page: number; endPage: number; via?: string;
+  page: number; endPage: number; via?: string; summaryLinks?: SummarySection[];
 };
 export type Profile = { issue: string; ref: string; name: string; country: string; page: number; original: string; text: string };
 type Pick = { ref: string; reason: string };
 type Briefing = { issue: string; introduction: string; dates: Pick[]; updates: Pick[] };
-export type Insight = { briefings: Briefing[]; entries: Entry[] };
+type CompanionSection = { title: string; entries: Pick[]; note?: string };
+export type Companion = { issue: string; introduction: string; sections: CompanionSection[] };
+export type Insight = { briefings: Briefing[]; entries: Entry[]; companions?: Companion[] };
+export type DateReview = {
+  status: string; category: string; note?: string; until?: string; date?: string; endDate?: string;
+  dateLabel?: string; title?: string; updates?: string[]; url?: string;
+};
+type Curated = { asOf: string; entries: Record<string, DateReview> };
 type Catalog = {
   version: number;
   editions: Edition[];
@@ -100,6 +109,14 @@ function url(value: unknown, at: string): void {
   if (!/^https?:\/\/\S+$/i.test(value) || !URL.canParse(value)) invalid(at, "expected a public HTTP or HTTPS URL");
 }
 
+function boolean(value: unknown, at: string): void {
+  if (typeof value !== "boolean") invalid(at, "expected a boolean");
+}
+
+const summarySection = (value: unknown, at: string) => object<SummarySection>(value, at, {
+  start: integer, links: (v, p) => list(v, p, (item, path) =>
+    object<SummaryLink>(item, path, { title: text, url, related: boolean }, ["related"])),
+});
 const metric = (value: unknown, at: string) => object<Metric>(value, at, { value: text, label: text });
 
 export function entry(value: unknown, at: string): asserts value is Entry {
@@ -107,8 +124,13 @@ export function entry(value: unknown, at: string): asserts value is Entry {
     issue: key, ref: key, kind: match(/^(updates|events|summary)$/), source: text, country, title: text, text,
     host: text, dateLabel: text, date: day, endDate: day, category: text, number: integer,
     urls: (v, p) => list(v, p, url), metrics: (v, p) => list(v, p, metric), labels: text, citation: text,
-    page: integer, endPage: integer, via: text,
-  }, ["date", "endDate", "number", "labels", "citation", "via"]);
+    page: integer, endPage: integer, via: text, summaryLinks: (v, p) => list(v, p, summarySection),
+  }, ["date", "endDate", "number", "labels", "citation", "via", "summaryLinks"]);
+  const { summaryLinks } = value;
+  if (summaryLinks && (value.kind !== "summary" || summaryLinks[0]?.start !== 0 ||
+      summaryLinks.some(({ start }, i) => start >= value.text.length || (i > 0 && start <= summaryLinks[i - 1].start)))) {
+    invalid(at + "/summaryLinks", "invalid summary link offset or record kind");
+  }
   if (value.page < 1 || value.endPage < value.page) invalid(at, "invalid page interval");
   if (value.date && value.endDate && value.endDate < value.date) invalid(at, "invalid date interval");
 }
@@ -132,7 +154,51 @@ export function insights(value: unknown, at: string): Insight {
       issue: key, introduction: text, dates: (v, p) => list(v, p, pick), updates: (v, p) => list(v, p, pick),
     })),
     entries: (v, p) => list(v, p, entry),
+    companions: (v, p) => list(v, p, (item, path) => object<Companion>(item, path, {
+      issue: key, introduction: text, sections: (sections, loc) => list(sections, loc, (section, span) =>
+        object<CompanionSection>(section, span, { title: text, entries: (rows, place) => list(rows, place, pick), note: text }, ["note"])),
+    })),
+  }, ["companions"]);
+  return value;
+}
+
+const archiveKey = match(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/);
+const reviewStatus = match(/^(Scheduled|Official forecast|Estimated|Long-term target|Unscheduled|Published|Resolved|Superseded|Expired)$/);
+
+function reviewUntil(value: unknown, at: string): void {
+  if (typeof value === "string" && /^20\d\d(?:-(?:0[1-9]|1[0-2]))?$/.test(value)) return;
+  day(value, at);
+}
+
+export function curatedDates(value: unknown, at: string): Curated {
+  object<Curated>(value, at, {
+    asOf: day,
+    entries: (v, p) => {
+      if (!v || typeof v !== "object" || Array.isArray(v)) invalid(p, "expected an event review map");
+      for (const [name, item] of Object.entries(v)) {
+        const path = p + "/" + name.replace("/", "~1");
+        archiveKey(name, path);
+        object<DateReview>(item, path, {
+          status: reviewStatus, category: text, title: text, note: text, dateLabel: text, date: day, endDate: day,
+          until: reviewUntil, updates: (rows, loc) => list(rows, loc, archiveKey), url,
+        }, ["title", "note", "dateLabel", "date", "endDate", "until", "updates", "url"]);
+        if (item.category === "WATCH" || !/^[A-Z][A-Z ]+$/.test(item.category) ||
+            (item.status !== "Scheduled" && !item.note?.trim())) invalid(path, "invalid review category or missing note");
+        if (item.endDate && (!item.date || item.endDate < item.date)) invalid(path, "invalid date interval");
+        if ((item.status === "Scheduled" && (!item.date || item.until !== (item.endDate ?? item.date))) ||
+            (["Estimated", "Long-term target", "Official forecast"].includes(item.status) && !item.until) ||
+            (item.status === "Unscheduled" && item.until)) invalid(path, "invalid review date or window");
+        if (item.status === "Published" && (!item.date || (!item.url && !item.updates?.length))) {
+          invalid(path, "published review requires a date and source link");
+        }
+      }
+    },
   });
+  for (const [key, row] of Object.entries(value.entries)) {
+    if (row.status === "Published" && row.date! > value.asOf) {
+      invalid(at + "/entries/" + key.replace("/", "~1"), "published review date follows its as-of date");
+    }
+  }
   return value;
 }
 

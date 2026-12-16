@@ -545,6 +545,41 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
       assert.equal(await browser.evaluate(q(".citation, blockquote") + " === null"), true);
     });
 
+    for (const duringRetry of [false, true]) {
+      await scenario("Edition change during " + (duringRetry ? "Retry" : "initial check"), async () => {
+        await navigate(site, "light", 1200, 830);
+        await setHost("#edition", "");
+        set(site, "outage");
+        if (duringRetry) {
+          await launch();
+          await wait("unavailable");
+        }
+        await browser.evaluate(`(() => {
+          const send = globalThis.fetch;
+          globalThis.fetch = async (url, options) => {
+            const response = await send(url, options);
+            if (!String(url).endsWith("/capabilities") || globalThis.delayedCheck) return response;
+            globalThis.delayedCheck = response.status;
+            await new Promise((_, reject) => {
+              options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true });
+            });
+          };
+        })()`);
+        if (duringRetry) await click("#retry");
+        else await launch();
+        await browser.until("globalThis.delayedCheck === 503", "pending capabilities 503");
+        assert.match(await text(scope), /All permitted/u);
+        await setHost("#edition", "2025-06");
+        assert.match(await text(scope), /2025-06/u);
+        await expectNoResult();
+        await wait("unavailable");
+        assert.equal(await browser.evaluate(q("#retry") + ".hidden"), false);
+        set(site, "healthy");
+        await click("#retry");
+        await wait("ready");
+      });
+    }
+
     await scenario("R6 committed follow-up finishes hidden and restores latest citation", async () => {
       await firstAnswer();
       await reopenCommittedQuestion();
@@ -701,6 +736,10 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
     assert.equal(await browser.evaluate(q("#result") + ".hidden"), true);
     assert.equal(await browser.evaluate(q("#retry") + ".hidden"), false);
     await setHost("#source", "Pine Ward Research");
+    assert.equal(await browser.evaluate(status("unavailable")), true);
+    assert.equal(await browser.evaluate(q("#retry") + ".hidden"), false);
+    await expectNoResult();
+    assert.match(await text(scope), /Pine Ward Research/u);
     assert.match(await text('document.querySelector("#selection").textContent'), /Pine Ward Research/u);
     await hostClick("#globe-plus");
     assert.equal(await text('document.querySelector("#globe-scale").textContent'), "115%");

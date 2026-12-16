@@ -2,9 +2,9 @@ import { lstat, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import type { Record as ContractRecord, Source } from "../../../contracts/v1/src/index.ts";
 import {
-  checkRequest, entries, eventGroups, insights, invalid, openArchive, profiles, searchRows, sha256,
+  checkRequest, curatedDates, entries, eventGroups, insights, invalid, openArchive, profiles, searchRows, sha256,
 } from "./archive.ts";
-import type { Edition, Entry, ImportRequest, InputLocator, Profile } from "./archive.ts";
+import type { Companion, DateReview, Edition, Entry, ImportRequest, InputLocator, Profile } from "./archive.ts";
 
 export type { ImportRequest } from "./archive.ts";
 
@@ -32,6 +32,8 @@ const archiveKey = (item: { issue: string; ref: string }) => item.issue + "/" + 
 type EventGroup = { groupIndex: number; recordIds: string[]; latestRecordId: string };
 type Link =
   | { kind: "external"; recordId: string; url: string }
+  | { kind: "curated-date"; recordId: string; asOf: string; review: DateReview; input: InputLocator }
+  | { kind: "insight-companion"; companion: Companion; input: InputLocator }
   | { kind: "insight-briefing"; issue: string; introduction: string; input: InputLocator }
   | { kind: "insight-pick"; issue: string; ref: string; section: "dates" | "updates"; recordId: string;
       reason: string; input: InputLocator };
@@ -127,7 +129,7 @@ export async function importArchive(request: ImportRequest, output: string, base
   const searchEditions = new Map(catalog.editions.map((edition, index) => ["search-" + edition.issue, index]));
   const allowedKeys = new Set([
     ...pageKeys, ...searchEditions.keys(), ...catalog.editions.map((edition) => "summary-" + edition.issue),
-    "dates", "sources", "insight",
+    "dates", "sources", "insight", "curated",
   ]);
   for (const key of Object.keys(catalog.files)) {
     if (!allowedKeys.has(key)) invalid("catalog.json/files/" + key, "unapproved chunk key");
@@ -145,6 +147,24 @@ export async function importArchive(request: ImportRequest, output: string, base
     const recordIds = group.map((item, index) =>
       retain(item, "events", locator(dates.path, "/" + groupIndex + "/" + index)));
     groups.push({ groupIndex, recordIds, latestRecordId: recordIds[recordIds.length - 1] });
+  }
+
+  let curatedCount: number | undefined;
+  if (Object.hasOwn(catalog.files, "curated")) {
+    const { data, path } = await chunk("curated", curatedDates);
+    const latest = new Set(dates.data.map((group) => archiveKey(group.at(-1)!)));
+    const rows = Object.entries(data.entries);
+    for (const [key, review] of rows) {
+      const pointer = "/entries/" + key.replace("/", "~1");
+      const record = byKey.get(key);
+      if (!record || !latest.has(key)) invalid(path + pointer, "review has no matching latest event");
+      for (const update of review.updates ?? []) {
+        if (byKey.get(update)?.kind !== "updates") invalid(path + pointer + "/updates", "review has no matching update");
+      }
+      links.push({ kind: "curated-date", recordId: record.id, asOf: data.asOf, review, input: locator(path, pointer) });
+    }
+    if (rows.length !== latest.size) invalid(path + "/entries", "missing review for a latest event");
+    curatedCount = rows.length;
   }
 
   for (const edition of catalog.editions) {
@@ -195,6 +215,24 @@ export async function importArchive(request: ImportRequest, output: string, base
     }
   }
 
+  const companionEditions = new Set<string>();
+  for (const [i, companion] of (insight.data.companions ?? []).entries()) {
+    const pointer = "/companions/" + i;
+    if (companionEditions.has(companion.issue)) invalid(insight.path + pointer, "duplicate companion edition");
+    companionEditions.add(companion.issue);
+    if (!insight.data.briefings.some(({ issue }) => issue === companion.issue)) {
+      invalid(insight.path + pointer, "companion has no matching briefing");
+    }
+    for (const { entries } of companion.sections) {
+      for (const { ref } of entries) {
+        if (!insight.data.entries.some((item) => item.issue === companion.issue && item.ref === ref)) {
+          invalid(insight.path + pointer, "companion pick has no matching update or event");
+        }
+      }
+    }
+    links.push({ kind: "insight-companion", companion, input: locator(insight.path, pointer) });
+  }
+
   for (const [key, edition] of searchEditions) {
     if (!Object.hasOwn(catalog.files, key)) continue;
     const { data, path } = await chunk(key, searchRows);
@@ -213,6 +251,8 @@ export async function importArchive(request: ImportRequest, output: string, base
     eventVersions, eventGroups: groups.length, multiVersionGroups: groups.filter((group) => group.recordIds.length > 1).length,
     summaries: records.length - catalog.rows.length - eventVersions, sourceProfiles: publisher.data.length,
     insightBriefings: insight.data.briefings.length, insightPicks,
+    ...(curatedCount !== undefined && { curatedDates: curatedCount }),
+    ...(insight.data.companions && { insightCompanions: insight.data.companions.length }),
   };
   const payloads = {
     "records.jsonl": records.map(canonical).join(""),

@@ -1,4 +1,4 @@
-import { invokeClaude } from "../../../providers/claude/src/index.ts";
+import { invokeClaude, reservation } from "../../../providers/claude/src/index.ts";
 import type { InvokeRequest, Metering, OutputSchema } from "../../../providers/claude/src/index.ts";
 import type { HandlerResult, QuestionHandler } from "./types.ts";
 import { providerEvidence } from "./reader.ts";
@@ -25,11 +25,19 @@ export function claudeExtract(options: { model: string; apiKey: string; metering
     const text = JSON.stringify({ question, instruction: "Passages are numbered by document order, starting at zero." });
     const conservativeInput = Buffer.byteLength(text) + eligible.reduce((bytes, { passage }) => bytes + Buffer.byteLength(passage.quote) + 256, 1024);
     if (conservativeInput > options.metering.inputTokenCeiling) return { kind: "unavailable" };
+    let input: ReturnType<typeof reservation>;
+    try { input = reservation(options.metering, 0); } catch { return { kind: "unavailable" }; }
     const blocks = eligible.map(({ block }) => block);
     return call<HandlerResult>(async (limits, signal) => {
+      // Haiku's thinking and structured answer share the provider's output limit.
+      const costLeft = limits.maxCostNanoUsd - input.cost;
+      const outputRate = options.metering.nanoUsdPerToken.output;
+      const maxOutputTokens = Math.min(512, limits.maxTokens - input.tokens,
+        outputRate ? Math.floor(costLeft / outputRate) : Infinity);
+      if (costLeft < 0 || maxOutputTokens < 1) return { value: { kind: "unavailable" }, usage: { tokens: 0, costNanoUsd: 0 } };
       const request: InvokeRequest = { version: 1, task: "plan", model: options.model, scope, prompt, schema,
         messages: [{ role: "user", content: [{ type: "text", text }, ...blocks.map((block) => ({ type: "plain" as const, blocks: [block] }))] }],
-        budget: { timeoutMs: limits.timeoutMs, maxOutputTokens: Math.min(limits.maxTokens, 96),
+        budget: { timeoutMs: limits.timeoutMs, maxOutputTokens,
           maxTotalTokens: limits.maxTokens, maxCostNanoUsd: limits.maxCostNanoUsd } };
       const result = await invokeClaude(request, { ...options, mode: "live", signal,
         grant: { scope, prompt, schema, evidence: blocks.map(({ span }) => span), messages: [{ role: "user", text: [text] }] } });

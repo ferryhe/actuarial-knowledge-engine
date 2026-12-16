@@ -43,26 +43,33 @@ test("live callback uses the approved #8 document contract without a network or 
   const runtime = createRuntime(root, "rehearsal", site.mount, config.readLimits);
   const pinned = runtime.open("climate");
   const signal = new AbortController().signal;
-  const limits = { maxCostNanoUsd: 20000, maxTokens: 10000, timeoutMs: 5000 };
+  let limits = { maxCostNanoUsd: 20000, maxTokens: 10000, timeoutMs: 5000 };
+  let wireMax: number;
+  let expectedUsage = { tokens: 516, costNanoUsd: 1132 };
+  let truncated = false;
   const scope = { ...mount.scope, outbound: [{ provider: "anthropic", access: ["public" as const] }] };
   const filters = { edition: "2025-07", asOf: scope.asOf, visibility: scope.visibility, recordKinds: ["bulletin"],
     dimensions: { region: ["global"] } };
   let calls = 0;
-  const model = "claude-haiku-4-5-20251001";
+  const model = "claude-haiku-5-5";
   const handle = claudeExtract({ model, apiKey: "synthetic-provider-placeholder",
     metering: { inputTokenCeiling: 3000,
       nanoUsdPerToken: { input: 2, output: 3, cacheRead: 1, cacheWrite5m: 3, cacheWrite1h: 4 } },
     fetch: async (_request, options) => {
       calls++;
-      assert.equal(JSON.parse(String(options?.body)).model, model);
-      const blocks = JSON.parse(String(options?.body)).messages[0].content;
+      const body = JSON.parse(String(options?.body));
+      assert.equal(body.model, model);
+      wireMax = body.max_tokens;
+      const blocks = body.messages[0].content;
       assert.equal(blocks.length, 2);
       assert.equal(blocks[1].type, "document");
       assert.equal(blocks[1].source.data, sampleQuote);
       assert(!String(options?.body).includes("synthetic-provider-placeholder"));
-      return Response.json({ type: "message", role: "assistant", model, stop_reason: "end_turn",
-        usage: { input_tokens: 100, output_tokens: 5 },
-        content: [{ type: "text", text: '{"index":0}' }] });
+      const hitLimit = truncated || wireMax < 100;
+      return Response.json({ type: "message", role: "assistant", model, stop_reason: hitLimit ? "max_tokens" : "end_turn",
+        usage: { input_tokens: 416, output_tokens: hitLimit ? wireMax : 100 },
+        content: [{ type: "thinking", thinking: "Select the relevant passage.", signature: "test-signature" },
+          { type: "text", text: '{"index":0}' }] });
     },
   });
   await runtime.run(pinned, async (reader) => {
@@ -70,12 +77,29 @@ test("live callback uses the approved #8 document contract without a network or 
     const inputs: HandlerInput = { question: "published", scope, filters, search, version: pinned,
       previous: [], signal, call: async (operation) => {
         const { value, usage } = await operation(limits, signal);
-        assert.deepEqual(usage, { tokens: 105, costNanoUsd: 215 });
+        assert.deepEqual(usage, expectedUsage);
         return value;
       } };
     assert.deepEqual(await handle({ ...inputs, scope: mount.scope }), { kind: "unavailable" });
     assert.equal(calls, 0);
     assert.deepEqual(await handle(inputs), { kind: "extracts", references: [(await search("published"))[0].reference] });
     assert.equal(calls, 1);
+    assert.equal(wireMax!, 512);
+
+    limits = { ...limits, maxTokens: 3120 };
+    assert.equal((await handle(inputs)).kind, "extracts");
+    assert.equal(wireMax!, 120);
+
+    limits = { ...limits, maxCostNanoUsd: 12330 };
+    truncated = true;
+    expectedUsage = { tokens: 526, costNanoUsd: 1162 };
+    assert.deepEqual(await handle(inputs), { kind: "unavailable" });
+    assert.equal(calls, 3);
+    assert.equal(wireMax!, 110);
+
+    limits = { ...limits, maxCostNanoUsd: 12002 };
+    expectedUsage = { tokens: 0, costNanoUsd: 0 };
+    assert.deepEqual(await handle(inputs), { kind: "unavailable" });
+    assert.equal(calls, 3);
   });
 });
