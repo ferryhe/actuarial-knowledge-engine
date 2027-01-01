@@ -12,7 +12,7 @@ import { createQuery, readEvidence } from "../../search/src/index.ts";
 import { build, readCandidate, resume } from "../src/index.ts";
 import type { BuildOptions } from "../src/index.ts";
 import type { Recordings } from "../src/coverage.ts";
-import { inventory, readJson, rows } from "../src/run.ts";
+import { inventory, rows } from "../src/run.ts";
 import { base, forbidden, input, noCandidate, report, stage, workspace, write } from "./fixture.ts";
 
 type RegisterItem = { accession: string; excerpt: string; privateExcerpt?: string };

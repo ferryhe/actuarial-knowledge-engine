@@ -5,6 +5,7 @@ export type DraftRequest = { metadata: Pin; source: Pin; approval: Pin };
 const labels = ["missing-evidence", "wrong-date", "wrong-status", "unsupported-inference", "access-denial"];
 const secretOrPrivate = /(?:https?:\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:bearer|password|credential|api[-_ ]?key|secret|transcript|system prompt)\b|sk[-_][\w-]+|-----BEGIN|(?:^|\s)(?:user|assistant|system):)/iu;
 const safe = (value: unknown): value is string => text(value) && value.length <= 500 && !secretOrPrivate.test(value) &&
+  // eslint-disable-next-line no-control-regex -- Reject control characters in saved case text.
   !/[\r\n\x00-\x1f]/u.test(value);
 
 export async function draftCase(request: DraftRequest, base = process.cwd()) {

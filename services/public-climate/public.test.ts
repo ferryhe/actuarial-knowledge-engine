@@ -61,7 +61,9 @@ test("reserve durably at the hard boundary, refund known fees, retain crossing-m
     time = date("2026-12-17T23:59:58Z");
     const overnight = openBudget(volume.path, undefined, now);
     let count = 0;
-    for (; overnight.reserve() !== null; count++) {}
+    for (; overnight.reserve() !== null; count++) {
+      // The condition reserves the next slot.
+    }
     assert.equal(count, Math.floor(dailyLimit / reservation));
     overnight.close();
 
@@ -91,7 +93,9 @@ test("settles known charges on both UTC dates for a short cross-midnight turn", 
     time = date("2026-12-17T00:00:02Z");
     budget.settle(hold!, reservation);
     let count = 0;
-    for (; budget.reserve() !== null; count++) {}
+    for (; budget.reserve() !== null; count++) {
+      // The condition reserves the next slot.
+    }
     assert.equal(count, Math.floor(dailyLimit / reservation) - 1);
   } finally {
     budget.close();

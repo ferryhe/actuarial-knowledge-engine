@@ -1,5 +1,5 @@
 import { lstat, open, readFile } from "node:fs/promises";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { canonical, contentDigest, parseRequest, schemaDigest, scopeDigest, sha256 } from "../../../contracts/v1/src/index.ts";
 import type { Access, Scope, Source } from "../../../contracts/v1/src/index.ts";
 import { climateProfile } from "../../../domains/climate/src/index.ts";

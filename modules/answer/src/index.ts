@@ -317,6 +317,8 @@ export async function ask(input: AskRequest, options: AskOptions): Promise<Resul
     if (trace.stop === "complete") {
       try { meter.check(); } catch (error) {
         if (error instanceof Stopped) trace.stop = error.code;
+        // Reporting a completed trace requires a successful meter check.
+        // eslint-disable-next-line no-unsafe-finally
         else throw error;
       }
     }

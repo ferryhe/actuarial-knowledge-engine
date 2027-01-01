@@ -241,7 +241,7 @@ const subjectPlaces: Partial<{ [code: string]: RegExp }> = {
   GB: /\b(?:United Kingdom|British|England|Scotland|Wales|Northern Ireland)\b/iu,
   PH: /\bPhilippin(?:es|e)\b/iu,
 };
-const escapePattern = (value: string) => value.replace(/[.*+?^$\{\}()|[\]\\]/gu, "\\$&");
+const escapePattern = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 const commonCountryCodes = "US CA GB AU CN IN JP BR MX ZA NZ FR DE IT PH CH KR NL KE BE CI BM".split(" ");
 
 export type Country = { code: string; publisher: boolean; subject: RegExp };

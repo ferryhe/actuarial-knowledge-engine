@@ -54,7 +54,7 @@ test("replays #9, #10 and #11 against the exact frozen schema and publishes the 
       const piece = bytes.subarray(span.offset, span.offset + span.length);
       assert.equal(sha256(piece), span.sha256);
       if (span.kind !== "fact") continue;
-      const ids = [...piece.toString().matchAll(/^  - Source ([0-9a-f]{64}) ·/gmu)].map((match) => match[1]);
+      const ids = [...piece.toString().matchAll(/^ {2}- Source ([0-9a-f]{64}) ·/gmu)].map((match) => match[1]);
       assert.deepEqual(ids, accepted.find(({ id }) => id === span.factId)?.evidenceIds.toSorted());
       published.push(...ids);
     }

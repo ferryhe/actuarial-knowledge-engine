@@ -50,7 +50,7 @@ async function approvedReplay(t: TestContext, example: Example) {
     };
     return { ...source, digest: contentDigest(source) };
   });
-  const [questionSource, method, earlier] = sources;
+  const [questionSource, , earlier] = sources;
   const candidates = example.beforeCorrection || example.olderOnly ? [earlier] : sources.slice(1);
   const candidateHints = candidates.slice(0, example.maxCandidateHints ?? candidates.length);
   const records = sources.map(({ nativeKey: sourceKey, revision, date, publication, access, id, qualifiers }) => {

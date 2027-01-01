@@ -6,7 +6,7 @@ import type { Inputs } from "./input.ts";
 
 export const normalized = (text: string) => text.trim().normalize("NFC").replace(/\s+/gu, " ").toLowerCase();
 
-export const escape = (phrase: string) => phrase.replace(/[.*+?^$\{\}()|[\]\\]/gu, "\\$&");
+export const escape = (phrase: string) => phrase.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 export const mentions = (phrase: string, text: string) => new RegExp(
   "(?:^|[^\\p{L}\\p{N}])" + escape(normalized(phrase)) + "(?=$|[^\\p{L}\\p{N}])", "u",
 ).test(normalized(text));

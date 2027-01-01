@@ -12,7 +12,7 @@ type Leaf = { slug: string; path: string; bytes: number; sha256: string; spans: 
 
 const md = (text: string) => text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ").trim()
   .replace(/\b(?:javascript|vbscript|data|file)\s*:[^\s<>]*/giu, "[unsafe URL]")
-  .replace(/[&<>"'\x60\[\]()*_#!|\\:=]/gu, (char) => "&#" + char.charCodeAt(0) + ";");
+  .replace(/[&<>"'\x60[\]()*_#!|\\:=]/gu, (char) => "&#" + char.charCodeAt(0) + ";");
 const block = (kind: string, text: string, provenance = refs()): Block => ({ kind, text: text + "\n\n", refs: provenance });
 const wikiLink = (target: string) => "[[" + target + "]]";
 const width = (parts: Block[]) => parts.reduce((sum, part) => sum + Buffer.byteLength(part.text), 0);
@@ -341,7 +341,7 @@ export function reconcile(data: Reviewed, org: Organization, map: PageMap, files
       if (span.kind === "fact") {
         const id = /^- Fact ([0-9a-f]{64}) ·/u.exec(text)?.[1];
         check(id && id === span.factId && !published.has(id), "readback_fact", 3, id);
-        published.set(id, [...text.matchAll(/^  - Source ([0-9a-f]{64}) ·/gmu)].map((match) => match[1]));
+        published.set(id, [...text.matchAll(/^ {2}- Source ([0-9a-f]{64}) ·/gmu)].map((match) => match[1]));
       }
       for (const [, target] of text.matchAll(/\[\[([a-zA-Z0-9_-]+)\]\]/gu)) {
         if (leaves.has(target)) outgoing.push(target);

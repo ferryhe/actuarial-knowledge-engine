@@ -42,7 +42,7 @@ const scopeKinds = new Set(["claim", "relation", "patch", "question-support"]);
 function md(text: string) {
   return text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ").trim()
     .replace(/\b(?:javascript|vbscript|data|file)\s*:[^\s<>]*/giu, "[unsafe URL]")
-    .replace(/[&<>"'\x60\[\]()*_#!|\\:=]/gu, (char) => "&#" + char.charCodeAt(0) + ";");
+    .replace(/[&<>"'\x60[\]()*_#!|\\:=]/gu, (char) => "&#" + char.charCodeAt(0) + ";");
 }
 
 function buildScope(scope: Scope, render: Scope) {
