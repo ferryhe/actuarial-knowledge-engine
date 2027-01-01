@@ -28,49 +28,91 @@ async function consultations(t: TestContext, { reverse = false, wrong = false } 
   const planned = new Map<string, { ref: string; start: number } | undefined>();
   const applicable = new Map<string, string | undefined>();
   const options: AskOptions = {
-    ...prepared.options, now: () => 0,
-    provider: { mode: "replay", model, metering, recording: ({ phase, requestDigest, data }) => {
-      const { question, priorReference, original } = data as { question: string;
-        priorReference?: { ref: string; start: number }; original?: { id: string; ref: string }[] };
-      const pack = (value: unknown) => ({ requestDigest, response: response(value) });
-      const comparing = /相比|对比|compare/u.test(question);
-      const namedComparand = question === namedComparison || question === possessive;
-      if (phase === "plan") {
-        planned.set(question, priorReference);
-        if (comparing && !namedComparand && !priorReference) return pack({ intent: "clarify", rounds: [], counts: [] });
-        const selectors = comparing && question !== possessive ? ["sample/e1", "sample/e6"] :
-          question === "When does ISSB close?" ? ["sample/e1"] : ["sample/e6"];
-        return pack({ intent: "narrative", rounds: [{ terms: "zygomatic", selectors }], counts: [] });
-      }
-      const cite = (ref: string, quote: string) => ({ evidence: original!.find((row) => row.ref === ref)!.id, quote });
-      const claim = (text: string, citations: ReturnType<typeof cite>[]) =>
-        ({ text, kind: "fact", status: "consultation", dimensions: [], citations });
-      if (question === possessive) return pack({ claims: [claim(letterComparison, [cite("e6", letter), cite("e6", agenda)])] });
-      if (comparing) return pack({ claims: [claim(comparison, [cite("e1", issb), cite("e6", agenda)])] });
-      if (question === "When does ISSB close?") return pack({ claims: [claim(issb, [cite("e1", issb)])] });
-      const selected = wrong ? letter : priorReference?.start === letterStart ? letter : agenda;
-      const quotes = question === pair ? (reverse ? [agenda, letter] : [letter, agenda]) : [selected];
-      return pack({ claims: quotes.map((quote) => claim(quote, [cite("e6", quote)])) });
-    } },
-    reviewer: { model, metering, recording: ({ requestDigest, review }) => {
-      const { assertion, evidence } = JSON.parse(review.control);
-      const { question, "question-reference": reference } = assertion.dimensions;
-      applicable.set(question, reference);
-      const original = review.evidence.map(({ text }) => text);
-      const approved = assertion.text === comparison ? original.some((text) => text.includes(issb)) &&
-        original.some((text) => text.includes(agenda)) &&
-        (question === namedComparison || reference?.startsWith("Prior subject for context sample/e1")) :
-        assertion.text === letterComparison ? original.some((text) => text.includes(letter)) &&
-          original.some((text) => text.includes(agenda)) && !reference :
-        original.some((text) => text.includes(assertion.text)) &&
-        (!reference?.startsWith("Direct subject") || (assertion.text === agenda && reference.includes("bytes " + agendaStart + "–")));
-      return { requestDigest, response: response({ verdict: approved ? "supported" : "unsupported",
-        reason: "The supplied original language establishes the date for this subject.",
-        evidenceIds: approved ? evidence.map(({ id }: { id: string }) => id) : [] }) };
-    } },
+    ...prepared.options,
+    now: () => 0,
+    provider: {
+      mode: "replay",
+      model,
+      metering,
+      recording: ({ phase, requestDigest, data }) => {
+        const { question, priorReference, original } = data as {
+          question: string;
+          priorReference?: { ref: string; start: number };
+          original?: { id: string; ref: string }[];
+        };
+        const pack = (value: unknown) => ({ requestDigest, response: response(value) });
+        const comparing = /相比|对比|compare/u.test(question);
+        const namedComparand = question === namedComparison || question === possessive;
+        if (phase === "plan") {
+          planned.set(question, priorReference);
+          if (comparing && !namedComparand && !priorReference)
+            return pack({ intent: "clarify", rounds: [], counts: [] });
+          const selectors =
+            comparing && question !== possessive
+              ? ["sample/e1", "sample/e6"]
+              : question === "When does ISSB close?"
+                ? ["sample/e1"]
+                : ["sample/e6"];
+          return pack({ intent: "narrative", rounds: [{ terms: "zygomatic", selectors }], counts: [] });
+        }
+        const cite = (ref: string, quote: string) => ({
+          evidence: original!.find((row) => row.ref === ref)!.id,
+          quote,
+        });
+        const claim = (text: string, citations: ReturnType<typeof cite>[]) => ({
+          text,
+          kind: "fact",
+          status: "consultation",
+          dimensions: [],
+          citations,
+        });
+        if (question === possessive)
+          return pack({ claims: [claim(letterComparison, [cite("e6", letter), cite("e6", agenda)])] });
+        if (comparing) return pack({ claims: [claim(comparison, [cite("e1", issb), cite("e6", agenda)])] });
+        if (question === "When does ISSB close?") return pack({ claims: [claim(issb, [cite("e1", issb)])] });
+        const selected = wrong ? letter : priorReference?.start === letterStart ? letter : agenda;
+        const quotes = question === pair ? (reverse ? [agenda, letter] : [letter, agenda]) : [selected];
+        return pack({ claims: quotes.map((quote) => claim(quote, [cite("e6", quote)])) });
+      },
+    },
+    reviewer: {
+      model,
+      metering,
+      recording: ({ requestDigest, review }) => {
+        const { assertion, evidence } = JSON.parse(review.control);
+        const { question, "question-reference": reference } = assertion.dimensions;
+        applicable.set(question, reference);
+        const original = review.evidence.map(({ text }) => text);
+        const approved =
+          assertion.text === comparison
+            ? original.some((text) => text.includes(issb)) &&
+              original.some((text) => text.includes(agenda)) &&
+              (question === namedComparison || reference?.startsWith("Prior subject for context sample/e1"))
+            : assertion.text === letterComparison
+              ? original.some((text) => text.includes(letter)) &&
+                original.some((text) => text.includes(agenda)) &&
+                !reference
+              : original.some((text) => text.includes(assertion.text)) &&
+                (!reference?.startsWith("Direct subject") ||
+                  (assertion.text === agenda && reference.includes("bytes " + agendaStart + "–")));
+        return {
+          requestDigest,
+          response: response({
+            verdict: approved ? "supported" : "unsupported",
+            reason: "The supplied original language establishes the date for this subject.",
+            evidenceIds: approved ? evidence.map(({ id }: { id: string }) => id) : [],
+          }),
+        };
+      },
+    },
   };
-  return { base: { version: 1, arm: "original-only", scope: prepared.scope } as const,
-    options, planned, applicable, work: prepared.work };
+  return {
+    base: { version: 1, arm: "original-only", scope: prepared.scope } as const,
+    options,
+    planned,
+    applicable,
+    work: prepared.work,
+  };
 }
 
 test("an ambiguous demonstrative and an unnamed fallback stop in either prior span order", async (t) => {
@@ -78,21 +120,29 @@ test("an ambiguous demonstrative and an unnamed fallback stop in either prior sp
     const { base, options, work } = await consultations(t, { reverse });
     const prior = await ask({ ...base, turnId: "pair", question: pair }, options);
     assert.equal(prior.trace.stop, "complete");
-    assert.deepEqual(prior.context?.references.map(({ start }) => start),
-      reverse ? [agendaStart, letterStart] : [letterStart, agendaStart]);
+    assert.deepEqual(
+      prior.context?.references.map(({ start }) => start),
+      reverse ? [agendaStart, letterStart] : [letterStart, agendaStart],
+    );
 
     for (const [index, question] of [direct, unnamed].entries()) {
       const request: AskRequest = { ...base, turnId: "ambiguous-" + index, question, context: prior.context };
       const result = await ask(request, options);
       assert.equal(result.trace.stop, "ambiguous_reference");
-      assert.deepEqual([result.answer.answers, result.evidence, result.trace.tools, result.trace.providers], [[], [], [], []]);
+      assert.deepEqual(
+        [result.answer.answers, result.evidence, result.trace.tools, result.trace.providers],
+        [[], [], [], []],
+      );
       assert.equal((await replay(request, options, result.digest)).digest, result.digest);
       await writeAnswer(join(work, "ambiguous-" + index), result, options);
     }
 
     const explicit = await ask({ ...base, turnId: "new", question: named, context: prior.context }, options);
     assert.equal(explicit.trace.stop, "complete");
-    assert.deepEqual(explicit.evidence.map(({ quote }) => quote), [agenda]);
+    assert.deepEqual(
+      explicit.evidence.map(({ quote }) => quote),
+      [agenda],
+    );
     assert(!explicit.trace.tools.some(({ name }) => name === "recheckReference"));
   }
 });
@@ -100,12 +150,18 @@ test("an ambiguous demonstrative and an unnamed fallback stop in either prior sp
 test("an ordinary demonstrative with one anchor stays exact and blocks a wrong-only original span", async (t) => {
   const { base, options, applicable } = await consultations(t);
   const first = await ask({ ...base, turnId: "agenda", question: named }, options);
-  assert.deepEqual(first.context?.references.map(({ start }) => start), [agendaStart]);
+  assert.deepEqual(
+    first.context?.references.map(({ start }) => start),
+    [agendaStart],
+  );
   const request = { ...base, turnId: "one", question: direct, context: first.context };
   const result = await ask(request, options);
   assert.equal(result.trace.stop, "complete");
   assert.equal(result.trace.tools[0].name, "recheckReference");
-  assert.deepEqual(result.evidence.map(({ quote }) => quote), [agenda]);
+  assert.deepEqual(
+    result.evidence.map(({ quote }) => quote),
+    [agenda],
+  );
   assert.match(applicable.get(direct) ?? "", /^Direct subject sample\/e6 text bytes 72–/u);
 
   const mistaken = await consultations(t, { wrong: true });
@@ -127,7 +183,10 @@ test("Chinese comparisons recheck a separate pronoun operand and leave named or 
     assert.equal(result.trace.tools[0].name, "recheckReference");
     assert.equal(planned.get(question)?.ref, "e1");
     assert.match(applicable.get(question) ?? "", /^Prior subject for context sample\/e1 text bytes /u);
-    assert.deepEqual(result.evidence.map(({ quote }) => quote), [issb, agenda]);
+    assert.deepEqual(
+      result.evidence.map(({ quote }) => quote),
+      [issb, agenda],
+    );
     assert.equal((await replay(request, options, result.digest)).digest, result.digest);
     await writeAnswer(join(work, "compare-" + index), result, options);
   }
@@ -135,7 +194,10 @@ test("Chinese comparisons recheck a separate pronoun operand and leave named or 
   for (const [index, question] of [namedComparison, possessive].entries()) {
     const separate = await ask({ ...followUp, turnId: "named-compare-" + index, question }, options);
     assert.equal(separate.trace.stop, "complete");
-    assert.deepEqual(separate.evidence.map(({ quote }) => quote), question === possessive ? [letter, agenda] : [issb, agenda]);
+    assert.deepEqual(
+      separate.evidence.map(({ quote }) => quote),
+      question === possessive ? [letter, agenda] : [issb, agenda],
+    );
     assert(!separate.trace.tools.some(({ name }) => name === "recheckReference"));
     assert.equal(planned.get(question), undefined);
     assert.equal(applicable.get(question), undefined);

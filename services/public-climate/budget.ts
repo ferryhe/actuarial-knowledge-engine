@@ -34,13 +34,16 @@ export function openBudget(path: string, initial?: number, now = Date.now) {
     const journal = db.prepare("PRAGMA journal_mode").get()?.journal_mode;
     if (journal !== "delete") throw new Error("Unexpected budget journal");
     db.exec("PRAGMA synchronous = EXTRA");
-    if (initial !== undefined) transaction(() => {
-      db.exec("CREATE TABLE state (id INTEGER PRIMARY KEY CHECK (id = 1), day TEXT NOT NULL, blocked INTEGER NOT NULL CHECK(blocked IN (0,1))) STRICT;" +
-        "CREATE TABLE spend (day TEXT PRIMARY KEY, cost INTEGER NOT NULL CHECK(cost BETWEEN 0 AND 500000000)) STRICT;" +
-        "CREATE TABLE pending (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL) STRICT;");
-      db.prepare("INSERT INTO state VALUES (1, ?, 0)").run(today());
-      db.prepare("INSERT INTO spend VALUES (?, ?)").run(today(), initial);
-    });
+    if (initial !== undefined)
+      transaction(() => {
+        db.exec(
+          "CREATE TABLE state (id INTEGER PRIMARY KEY CHECK (id = 1), day TEXT NOT NULL, blocked INTEGER NOT NULL CHECK(blocked IN (0,1))) STRICT;" +
+            "CREATE TABLE spend (day TEXT PRIMARY KEY, cost INTEGER NOT NULL CHECK(cost BETWEEN 0 AND 500000000)) STRICT;" +
+            "CREATE TABLE pending (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL) STRICT;",
+        );
+        db.prepare("INSERT INTO state VALUES (1, ?, 0)").run(today());
+        db.prepare("INSERT INTO spend VALUES (?, ?)").run(today(), initial);
+      });
 
     if (db.prepare("PRAGMA integrity_check(1)").get()?.integrity_check !== "ok") {
       throw new Error("Budget integrity check failed");
@@ -53,7 +56,9 @@ export function openBudget(path: string, initial?: number, now = Date.now) {
     const reserveRow = db.prepare("INSERT INTO pending(day) VALUES (?)");
     const readReservation = db.prepare("SELECT day FROM pending WHERE id = ?");
     const removeReservation = db.prepare("DELETE FROM pending WHERE id = ?");
-    const spend = db.prepare("INSERT INTO spend VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET cost = cost + excluded.cost");
+    const spend = db.prepare(
+      "INSERT INTO spend VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET cost = cost + excluded.cost",
+    );
     function checkDay() {
       const day = today();
       const state = readState.get();
@@ -82,8 +87,13 @@ export function openBudget(path: string, initial?: number, now = Date.now) {
           expireUnknown.run(priorDay);
           const pending = readPending.get();
           const outstanding = pending?.count;
-          if (!validCost(spent) || typeof outstanding !== "number" || !Number.isSafeInteger(outstanding) || outstanding < 0 ||
-              (outstanding && (!isDay(pending?.latest) || pending.latest > day))) {
+          if (
+            !validCost(spent) ||
+            typeof outstanding !== "number" ||
+            !Number.isSafeInteger(outstanding) ||
+            outstanding < 0 ||
+            (outstanding && (!isDay(pending?.latest) || pending.latest > day))
+          ) {
             throw new Error("Invalid budget accounting");
           }
           advance.run(day);

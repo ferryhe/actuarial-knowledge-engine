@@ -24,15 +24,23 @@ export function forbidden(code: string) {
 
 export const candidate = (out: string) => join(out, "candidate", "candidate.json");
 export const stage = (out: string, name: string) => join(out, "stages", name, "artifact");
-export const report = (out: string) => readJson<{
-  status: string; reason?: string;
-  events: { stage: string; status: string; artifact?: string }[];
-  live?: { accountedCostNanoUsd: number; reservedCostNanoUsd: number; overage: boolean;
-    reservations: { number: number; status: string; recordingDigest: string | null }[] };
-}>(join(out, "build-report.json"));
+export const report = (out: string) =>
+  readJson<{
+    status: string;
+    reason?: string;
+    events: { stage: string; status: string; artifact?: string }[];
+    live?: {
+      accountedCostNanoUsd: number;
+      reservedCostNanoUsd: number;
+      overage: boolean;
+      reservations: { number: number; status: string; recordingDigest: string | null }[];
+    };
+  }>(join(out, "build-report.json"));
 export const noCandidate = (out: string) => assert.rejects(readFile(candidate(out)), { code: "ENOENT" });
 
-export async function pin(path: string) { return { path, sha256: sha256(await readFile(path)) }; }
+export async function pin(path: string) {
+  return { path, sha256: sha256(await readFile(path)) };
+}
 export async function write(path: string, data: unknown) {
   const bytes = canonical(data);
   await writeFile(path, bytes);

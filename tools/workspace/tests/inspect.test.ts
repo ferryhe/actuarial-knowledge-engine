@@ -18,11 +18,11 @@ test("the typed entry point is independently callable", () => {
 
 test("inspect writes its report and requires a valid request and fresh output", () => {
   const scratch = mkdtempSync(join(tmpdir(), "workspace test "));
-  const run = (request: string, output: string) => spawnSync(
-    process.execPath,
-    ["src/cli.ts", "inspect", "--request", request, "--out", output],
-    { cwd: moduleDir, encoding: "utf8" },
-  );
+  const run = (request: string, output: string) =>
+    spawnSync(process.execPath, ["src/cli.ts", "inspect", "--request", request, "--out", output], {
+      cwd: moduleDir,
+      encoding: "utf8",
+    });
 
   try {
     const output = join(scratch, "valid report");

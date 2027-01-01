@@ -7,8 +7,11 @@ const reserved = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 
 export function checkRelative(path: string, pointer: string): void {
   const parts = path.split("/");
-  if (path.length > 180 || parts.length > 12 ||
-      parts.some((part) => !portableName.test(part) || part.endsWith(".") || reserved.test(part))) {
+  if (
+    path.length > 180 ||
+    parts.length > 12 ||
+    parts.some((part) => !portableName.test(part) || part.endsWith(".") || reserved.test(part))
+  ) {
     fail("PATH_UNSAFE", pointer);
   }
 }

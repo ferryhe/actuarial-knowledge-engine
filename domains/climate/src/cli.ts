@@ -14,7 +14,12 @@ try {
     throw new CalendarError(usage, 2);
   }
   const { positionals, values } = args;
-  if (positionals.length !== 1 || positionals[0] !== "query-calendar" || !values.request?.trim() || !values.out?.trim()) {
+  if (
+    positionals.length !== 1 ||
+    positionals[0] !== "query-calendar" ||
+    !values.request?.trim() ||
+    !values.out?.trim()
+  ) {
     throw new CalendarError(usage, 2);
   }
   const requestPath = resolve(values.request);
@@ -31,7 +36,11 @@ try {
     await mkdir(dirname(output), { recursive: true });
     await mkdir(output);
   } catch (error) {
-    if (["EEXIST", "ENOTDIR", "EINVAL", "ENAMETOOLONG", "EACCES", "EPERM"].includes((error as NodeJS.ErrnoException).code ?? "")) {
+    if (
+      ["EEXIST", "ENOTDIR", "EINVAL", "ENAMETOOLONG", "EACCES", "EPERM"].includes(
+        (error as NodeJS.ErrnoException).code ?? "",
+      )
+    ) {
       throw new CalendarError("Invalid output: requires a fresh, writable directory", 2);
     }
     throw error;
@@ -44,7 +53,9 @@ try {
     await rm(temporary, { force: true });
     throw error;
   }
-  console.log(JSON.stringify({ status: "ok", receipt: filename, sha256: digest(json), selectedCount: receipt.selectedCount }));
+  console.log(
+    JSON.stringify({ status: "ok", receipt: filename, sha256: digest(json), selectedCount: receipt.selectedCount }),
+  );
 } catch (error) {
   console.error(error instanceof Error ? error.message : "Calendar query failed");
   console.log(JSON.stringify({ status: "error", receipt: null }));

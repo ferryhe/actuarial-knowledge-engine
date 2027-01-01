@@ -2,7 +2,16 @@ import { lstat, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import type { Record as ContractRecord, Source } from "../../../contracts/v1/src/index.ts";
 import {
-  checkRequest, curatedDates, entries, eventGroups, insights, invalid, openArchive, profiles, searchRows, sha256,
+  checkRequest,
+  curatedDates,
+  entries,
+  eventGroups,
+  insights,
+  invalid,
+  openArchive,
+  profiles,
+  searchRows,
+  sha256,
 } from "./archive.ts";
 import type { Companion, DateReview, Edition, Entry, ImportRequest, InputLocator, Profile } from "./archive.ts";
 
@@ -19,7 +28,14 @@ function encode(value: unknown): string {
   if (Array.isArray(value)) return "[" + value.map(encode).join(",") + "]";
   if (value !== null && typeof value === "object") {
     const fields = value as Record<string, unknown>;
-    return "{" + Object.keys(fields).sort().map((key) => JSON.stringify(key) + ":" + encode(fields[key])).join(",") + "}";
+    return (
+      "{" +
+      Object.keys(fields)
+        .sort()
+        .map((key) => JSON.stringify(key) + ":" + encode(fields[key]))
+        .join(",") +
+      "}"
+    );
   }
   return JSON.stringify(value);
 }
@@ -35,11 +51,22 @@ type Link =
   | { kind: "curated-date"; recordId: string; asOf: string; review: DateReview; input: InputLocator }
   | { kind: "insight-companion"; companion: Companion; input: InputLocator }
   | { kind: "insight-briefing"; issue: string; introduction: string; input: InputLocator }
-  | { kind: "insight-pick"; issue: string; ref: string; section: "dates" | "updates"; recordId: string;
-      reason: string; input: InputLocator };
+  | {
+      kind: "insight-pick";
+      issue: string;
+      ref: string;
+      section: "dates" | "updates";
+      recordId: string;
+      reason: string;
+      input: InputLocator;
+    };
 
 function sourceFor(
-  item: Entry | Profile, edition: Edition, inputRevision: string, revision: string, input: InputLocator,
+  item: Entry | Profile,
+  edition: Edition,
+  inputRevision: string,
+  revision: string,
+  input: InputLocator,
 ): Source {
   const nativeKey = ("kind" in item ? "extract/" : "profile/") + archiveKey(item);
   const fields: Source["fields"] = {};
@@ -49,15 +76,26 @@ function sourceFor(
     for (const field of entryFields) {
       if (item[field] !== undefined) fields[field] = { text: item[field], access: "public" };
     }
-    extensions = { [namespace]: { ...meta, endPage: item.endPage, source: item.source, country: item.country, urls: item.urls } };
+    extensions = {
+      [namespace]: { ...meta, endPage: item.endPage, source: item.source, country: item.country, urls: item.urls },
+    };
   } else {
     for (const field of profileFields) fields[field] = { text: item[field], access: "public" };
     extensions = { [namespace]: { ...meta, endPage: item.page, source: item.name, country: item.country, urls: [] } };
   }
   const source: Omit<Source, "digest"> = {
-    kbId, id: id(nativeKey, revision), nativeKey, revision, inputRevision, edition: edition.issue,
+    kbId,
+    id: id(nativeKey, revision),
+    nativeKey,
+    revision,
+    inputRevision,
+    edition: edition.issue,
     date: { status: "known", role: "source", precision: "month", value: edition.month },
-    publication: "published", access: "public", qualifiers: [], fields, extensions,
+    publication: "published",
+    access: "public",
+    qualifiers: [],
+    fields,
+    extensions,
   };
   return { ...source, digest: digest(source) };
 }
@@ -73,7 +111,10 @@ export async function importArchive(request: ImportRequest, output: string, base
   checkRequest(request);
   const target = resolve(output);
   await assertFresh(target);
-  const { catalog, inputs, chunk, locator } = await openArchive(resolve(base, request.catalogPath), request.catalogSha256);
+  const { catalog, inputs, chunk, locator } = await openArchive(
+    resolve(base, request.catalogPath),
+    request.catalogSha256,
+  );
   const editions = new Map(catalog.editions.map((edition) => [edition.issue, edition]));
   if (editions.size !== catalog.editions.length) invalid("catalog.json/editions", "duplicate edition");
   const records: ContractRecord[] = [];
@@ -94,12 +135,20 @@ export async function importArchive(request: ImportRequest, output: string, base
     const recordId = id(nativeKey, revision);
     const role = kind === "events" ? "effective" : "published";
     records.push({
-      kbId, id: recordId, nativeKey, revision, sourceIds: [source.id],
+      kbId,
+      id: recordId,
+      nativeKey,
+      revision,
+      sourceIds: [source.id],
       date: item.date ? { status: "known", role, precision: "day", value: item.date } : { status: "unknown", role },
-      publication: "published", access: "public", qualifiers: [],
+      publication: "published",
+      access: "public",
+      qualifiers: [],
       extensions: {
         [namespace]: {
-          entry: item, editionMonth: edition.month, originalDate: kind === "events" ? null : item.date ?? null,
+          entry: item,
+          editionMonth: edition.month,
+          originalDate: kind === "events" ? null : (item.date ?? null),
           eventPeriod: kind === "events" ? { start: item.date ?? null, end: item.endDate ?? null } : null,
         },
       },
@@ -111,13 +160,20 @@ export async function importArchive(request: ImportRequest, output: string, base
   }
 
   function page(data: Entry[], offset: number, path: string, pointer: string): void {
-    if (data.length !== Math.min(pageSize, catalog.rows.length - offset)) invalid(path + pointer, "incorrect page length");
+    if (data.length !== Math.min(pageSize, catalog.rows.length - offset))
+      invalid(path + pointer, "incorrect page length");
     for (const [i, item] of data.entries()) {
       const [edition, ref, source, day] = catalog.rows[offset + i];
       const indexedEdition = catalog.editions[edition];
       const indexedSource = catalog.sources[source];
-      if (item.issue !== indexedEdition?.issue || item.ref !== "u" + ref || item.source !== indexedSource?.[0] ||
-          item.country !== indexedSource?.[1] || (item.date ?? "") !== day || item.kind !== "updates") {
+      if (
+        item.issue !== indexedEdition?.issue ||
+        item.ref !== "u" + ref ||
+        item.source !== indexedSource?.[0] ||
+        item.country !== indexedSource?.[1] ||
+        (item.date ?? "") !== day ||
+        item.kind !== "updates"
+      ) {
         invalid(path + pointer + "/" + i, "does not match catalog.json/rows/" + (offset + i));
       }
       retain(item, "updates", locator(path, pointer + "/" + i));
@@ -128,8 +184,13 @@ export async function importArchive(request: ImportRequest, output: string, base
   const pageKeys = Array.from({ length: continuationPages }, (_, i) => "page-" + (i + 1));
   const searchEditions = new Map(catalog.editions.map((edition, index) => ["search-" + edition.issue, index]));
   const allowedKeys = new Set([
-    ...pageKeys, ...searchEditions.keys(), ...catalog.editions.map((edition) => "summary-" + edition.issue),
-    "dates", "sources", "insight", "curated",
+    ...pageKeys,
+    ...searchEditions.keys(),
+    ...catalog.editions.map((edition) => "summary-" + edition.issue),
+    "dates",
+    "sources",
+    "insight",
+    "curated",
   ]);
   for (const key of Object.keys(catalog.files)) {
     if (!allowedKeys.has(key)) invalid("catalog.json/files/" + key, "unapproved chunk key");
@@ -145,7 +206,8 @@ export async function importArchive(request: ImportRequest, output: string, base
   for (const [groupIndex, group] of dates.data.entries()) {
     if (!group.length) invalid(dates.path + "/" + groupIndex, "empty event group");
     const recordIds = group.map((item, index) =>
-      retain(item, "events", locator(dates.path, "/" + groupIndex + "/" + index)));
+      retain(item, "events", locator(dates.path, "/" + groupIndex + "/" + index)),
+    );
     groups.push({ groupIndex, recordIds, latestRecordId: recordIds[recordIds.length - 1] });
   }
 
@@ -159,7 +221,8 @@ export async function importArchive(request: ImportRequest, output: string, base
       const record = byKey.get(key);
       if (!record || !latest.has(key)) invalid(path + pointer, "review has no matching latest event");
       for (const update of review.updates ?? []) {
-        if (byKey.get(update)?.kind !== "updates") invalid(path + pointer + "/updates", "review has no matching update");
+        if (byKey.get(update)?.kind !== "updates")
+          invalid(path + pointer + "/updates", "review has no matching update");
       }
       links.push({ kind: "curated-date", recordId: record.id, asOf: data.asOf, review, input: locator(path, pointer) });
     }
@@ -196,7 +259,9 @@ export async function importArchive(request: ImportRequest, output: string, base
     const pointer = "/briefings/" + i;
     if (!editions.has(briefing.issue)) invalid(insight.path + pointer, "unknown briefing edition");
     links.push({
-      kind: "insight-briefing", issue: briefing.issue, introduction: briefing.introduction,
+      kind: "insight-briefing",
+      issue: briefing.issue,
+      introduction: briefing.introduction,
       input: locator(insight.path, pointer),
     });
     for (const section of ["dates", "updates"] as const) {
@@ -207,8 +272,13 @@ export async function importArchive(request: ImportRequest, output: string, base
           invalid(insight.path + location, "pick has no matching record in its edition and section");
         }
         links.push({
-          kind: "insight-pick", issue: briefing.issue, section, ref: pick.ref, reason: pick.reason,
-          recordId: record.id, input: locator(insight.path, location),
+          kind: "insight-pick",
+          issue: briefing.issue,
+          section,
+          ref: pick.ref,
+          reason: pick.reason,
+          recordId: record.id,
+          input: locator(insight.path, location),
         });
         insightPicks++;
       }
@@ -247,10 +317,17 @@ export async function importArchive(request: ImportRequest, output: string, base
 
   const eventVersions = dates.data.reduce((total, group) => total + group.length, 0);
   const counts = {
-    editions: editions.size, updates: catalog.rows.length, inlineRows: catalog.first.length, continuationPages,
-    eventVersions, eventGroups: groups.length, multiVersionGroups: groups.filter((group) => group.recordIds.length > 1).length,
-    summaries: records.length - catalog.rows.length - eventVersions, sourceProfiles: publisher.data.length,
-    insightBriefings: insight.data.briefings.length, insightPicks,
+    editions: editions.size,
+    updates: catalog.rows.length,
+    inlineRows: catalog.first.length,
+    continuationPages,
+    eventVersions,
+    eventGroups: groups.length,
+    multiVersionGroups: groups.filter((group) => group.recordIds.length > 1).length,
+    summaries: records.length - catalog.rows.length - eventVersions,
+    sourceProfiles: publisher.data.length,
+    insightBriefings: insight.data.briefings.length,
+    insightPicks,
     ...(curatedCount !== undefined && { curatedDates: curatedCount }),
     ...(insight.data.companions && { insightCompanions: insight.data.companions.length }),
   };

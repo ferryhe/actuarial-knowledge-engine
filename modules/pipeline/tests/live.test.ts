@@ -18,12 +18,20 @@ async function liveFixture(scratch: string, batch = 0) {
   request.live = { access: ["public"], maxAttempts: 2, maxCalls: 2, maxCostNanoUsd: 17600, maxTotalTokens: 16800 };
   const out = join(scratch, "plan");
   await plan(request, out, base);
-  const approved = await readJson<{ calls: {
-    batchId: string; outboundDigest: string; wireBytes: number; wireSha256: string; minInputTokens: number;
-  }[] }>(join(out, "plan.json"));
+  const approved = await readJson<{
+    calls: {
+      batchId: string;
+      outboundDigest: string;
+      wireBytes: number;
+      wireSha256: string;
+      minInputTokens: number;
+    }[];
+  }>(join(out, "plan.json"));
   assert.equal(approved.calls.length, 1);
-  const grant = { version: 1 as const, approvals: Object.fromEntries(approved.calls.map(({ batchId, outboundDigest }) =>
-    [batchId, outboundDigest])) };
+  const grant = {
+    version: 1 as const,
+    approvals: Object.fromEntries(approved.calls.map(({ batchId, outboundDigest }) => [batchId, outboundDigest])),
+  };
   request.live.grantDigest = contentDigest(grant);
   return { request, grant, response, call: approved.calls[0] };
 }
@@ -46,8 +54,14 @@ test("live preflight and exact grants block outbound calls, and the durable runt
   const denied = { ...access, grant: { ...grant, approvals: {} } };
   await assert.rejects(build(request, run("denied"), base, { live: denied }), forbidden("outbound_denied"));
   assert.equal(calls, 0);
-  const noReview = { ...request, review: { ...request.review, replay: await write(join(scratch, "empty-review.json"), {}) } };
-  await assert.rejects(build(noReview, run("no-review"), base, { live: access }), forbidden("missing_review_recordings"));
+  const noReview = {
+    ...request,
+    review: { ...request.review, replay: await write(join(scratch, "empty-review.json"), {}) },
+  };
+  await assert.rejects(
+    build(noReview, run("no-review"), base, { live: access }),
+    forbidden("missing_review_recordings"),
+  );
   assert.equal(calls, 0);
 
   await assert.rejects(build(request, run("runtime-budget"), base, { live: access }), forbidden("runtime_budget"));
@@ -58,7 +72,10 @@ test("live preflight and exact grants block outbound calls, and the durable runt
   await noCandidate(run("runtime-budget"));
 
   configured.maxCostNanoUsd = 17600;
-  await assert.rejects(build(request, run("retry-exhausted"), base, { live: access }), forbidden("live_attempts_exhausted"));
+  await assert.rejects(
+    build(request, run("retry-exhausted"), base, { live: access }),
+    forbidden("live_attempts_exhausted"),
+  );
   assert.equal(calls, 3);
   assert.equal((await report(run("retry-exhausted"))).live?.reservations.length, 2);
   await noCandidate(run("retry-exhausted"));
@@ -78,9 +95,15 @@ test("live extraction uses the provider and native replay without charging a com
   };
   const live = { grant, apiKey: "synthetic-pipeline-credential", fetch: transport };
   const out = join(scratch, "paid");
-  await assert.rejects(build(request, out, base, { live, afterStage: async (name) => {
-    if (name === "extract") throw Object.assign(new Error("disk"), { code: "ENOSPC" });
-  } }), forbidden("disk_full"));
+  await assert.rejects(
+    build(request, out, base, {
+      live,
+      afterStage: async (name) => {
+        if (name === "extract") throw Object.assign(new Error("disk"), { code: "ENOSPC" });
+      },
+    }),
+    forbidden("disk_full"),
+  );
   assert.equal(calls, 1);
   await noCandidate(out);
   await write(join(out, "stages/record/artifact/replay.json"), {});
@@ -102,38 +125,68 @@ test("exact live wire size rejects an undersized input ceiling", async (t) => {
   request.live!.maxCostNanoUsd = 816;
   const out = join(scratch, "undersized");
   let sends = 0;
-  await assert.rejects(build(request, out, base, { live: { grant, apiKey: "synthetic-pipeline-credential", fetch: async () => {
-    sends++;
-    return Response.json({ ...response as object, usage: { input_tokens: 1400, output_tokens: 100 } });
-  } } }), forbidden("preflight_input_bound"));
+  await assert.rejects(
+    build(request, out, base, {
+      live: {
+        grant,
+        apiKey: "synthetic-pipeline-credential",
+        fetch: async () => {
+          sends++;
+          return Response.json({ ...(response as object), usage: { input_tokens: 1400, output_tokens: 100 } });
+        },
+      },
+    }),
+    forbidden("preflight_input_bound"),
+  );
   assert.equal(sends, 0);
   await noCandidate(out);
 });
 
 test("admission follows the measured wire for distinct source content", async (t) => {
-  const fixtures = await Promise.all([0, 1].map(async (i) => {
-    const scratch = await workspace(t);
-    return { scratch, ...await liveFixture(scratch, i) };
-  }));
+  const fixtures = await Promise.all(
+    [0, 1].map(async (i) => {
+      const scratch = await workspace(t);
+      return { scratch, ...(await liveFixture(scratch, i)) };
+    }),
+  );
   const [shorter, longer] = fixtures.sort((a, b) => a.call.wireBytes - b.call.wireBytes);
   assert(shorter.call.wireBytes < longer.call.wireBytes);
   for (const { request } of fixtures) request.extraction.metering.inputTokenCeiling = shorter.call.minInputTokens;
   let sends = 0;
   const credentials = "synthetic-pipeline-credential";
-  await build(shorter.request, join(shorter.scratch, "fits"), base, { live: { grant: shorter.grant, apiKey: credentials,
-    fetch: async (_url, init) => {
-      sends++;
-      const body = String(init?.body);
-      assert.equal(Buffer.byteLength(body), shorter.call.wireBytes);
-      assert.equal(sha256(body), shorter.call.wireSha256);
-      const decoded = JSON.parse(body);
-      assert(decoded.system && decoded.output_config.format.schema &&
-        decoded.messages[0].content.some(({ type }: { type: string }) => type === "document"));
-      return Response.json(shorter.response);
-    } } });
+  await build(shorter.request, join(shorter.scratch, "fits"), base, {
+    live: {
+      grant: shorter.grant,
+      apiKey: credentials,
+      fetch: async (_url, init) => {
+        sends++;
+        const body = String(init?.body);
+        assert.equal(Buffer.byteLength(body), shorter.call.wireBytes);
+        assert.equal(sha256(body), shorter.call.wireSha256);
+        const decoded = JSON.parse(body);
+        assert(
+          decoded.system &&
+            decoded.output_config.format.schema &&
+            decoded.messages[0].content.some(({ type }: { type: string }) => type === "document"),
+        );
+        return Response.json(shorter.response);
+      },
+    },
+  });
   const rejected = join(longer.scratch, "does-not-fit");
-  await assert.rejects(build(longer.request, rejected, base, { live: { grant: longer.grant, apiKey: credentials,
-    fetch: async () => { sends++; return Response.json(longer.response); } } }), forbidden("preflight_input_bound"));
+  await assert.rejects(
+    build(longer.request, rejected, base, {
+      live: {
+        grant: longer.grant,
+        apiKey: credentials,
+        fetch: async () => {
+          sends++;
+          return Response.json(longer.response);
+        },
+      },
+    }),
+    forbidden("preflight_input_bound"),
+  );
   assert.equal(sends, 1);
   await noCandidate(rejected);
 });
@@ -143,10 +196,14 @@ test("unexpected returned usage is accounted and blocks subsequent sends and res
   const { request, grant, response } = await liveFixture(scratch);
   const out = join(scratch, "returned-overage");
   let sends = 0;
-  const live = { grant, apiKey: "synthetic-pipeline-credential", fetch: async () => {
-    sends++;
-    return Response.json({ ...response as object, usage: { input_tokens: 18000, output_tokens: 100 } });
-  } };
+  const live = {
+    grant,
+    apiKey: "synthetic-pipeline-credential",
+    fetch: async () => {
+      sends++;
+      return Response.json({ ...(response as object), usage: { input_tokens: 18000, output_tokens: 100 } });
+    },
+  };
   await assert.rejects(build(request, out, base, { live }), forbidden("provider_usage_overage"));
   await assert.rejects(resume(request, out, base, { live }), forbidden("provider_usage_overage"));
   assert.equal(sends, 1);

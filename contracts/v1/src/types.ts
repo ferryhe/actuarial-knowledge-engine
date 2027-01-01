@@ -85,10 +85,8 @@ export interface QueryReceipt extends ScopedEntity {
   selectedIds: string[];
 }
 
-export type Answer = ScopedEntity & (
-  | { kind: "numeric"; value: number; receiptId: string }
-  | { kind: "narrative"; text: string; evidenceIds: string[] }
-);
+export type Answer = ScopedEntity &
+  ({ kind: "numeric"; value: number; receiptId: string } | { kind: "narrative"; text: string; evidenceIds: string[] });
 
 export interface RowTypes {
   Record: Record;

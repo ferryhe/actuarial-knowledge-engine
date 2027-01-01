@@ -123,9 +123,12 @@ function readManifest(root: string, expected: ArtifactIdentity): Manifest {
   const { runId: _runId, contentDigest: digest, files, ...identity } = manifest;
   filePaths(files);
   const normalized = normalizedIdentity(identity);
-  if (files.some((file, index) => index > 0 && file.path <= files[index - 1].path) ||
-      canonical(identity) !== canonical(normalized) ||
-      !bytes.equals(Buffer.from(canonical(manifest)))) fail("MANIFEST_ENCODING");
+  if (
+    files.some((file, index) => index > 0 && file.path <= files[index - 1].path) ||
+    canonical(identity) !== canonical(normalized) ||
+    !bytes.equals(Buffer.from(canonical(manifest)))
+  )
+    fail("MANIFEST_ENCODING");
   const wanted = normalizedIdentity(expected);
   for (const key of Object.keys(wanted) as (keyof ArtifactIdentity)[]) {
     if (canonical(identity[key]) !== canonical(wanted[key])) fail("IDENTITY_MISMATCH", "/" + key);
@@ -141,21 +144,28 @@ export async function verifyArtifact(request: ValidationRequest, base: string): 
   if (request.expectedContentDigest && request.expectedContentDigest !== manifest.contentDigest) {
     fail("EXPECTED_DIGEST", "/contentDigest");
   }
-  const { bytes, rows } = manifest.files.reduce((total, file) => {
-    if (file.bytes > maxFile) fail("FILE_LIMIT", "/bytes", file.path);
-    return { bytes: total.bytes + file.bytes, rows: total.rows + file.rows };
-  }, { bytes: 0, rows: 0 });
+  const { bytes, rows } = manifest.files.reduce(
+    (total, file) => {
+      if (file.bytes > maxFile) fail("FILE_LIMIT", "/bytes", file.path);
+      return { bytes: total.bytes + file.bytes, rows: total.rows + file.rows };
+    },
+    { bytes: 0, rows: 0 },
+  );
   checkTotals(bytes, rows);
   await scanInventory(root, manifest);
   for (const file of manifest.files) {
-
-    for await (const _row of streamRows(root, file, manifest)) { /* consume without retaining rows */ }
+    for await (const _row of streamRows(root, file, manifest)) {
+      /* consume without retaining rows */
+    }
   }
   return { manifest, bytes, rows };
 }
 
 export async function* verifiedRows(
-  request: ValidationRequest, base: string, manifest: Manifest, path: string,
+  request: ValidationRequest,
+  base: string,
+  manifest: Manifest,
+  path: string,
 ): AsyncGenerator<Row> {
   const file = manifest.files.find((entry) => entry.path === path);
   if (!file) fail("FILE_UNKNOWN", "/files");
@@ -163,16 +173,31 @@ export async function* verifiedRows(
 }
 
 export async function writeArtifact(
-  path: string, expected: ArtifactIdentity, runId: string, input: readonly ArtifactFile[],
+  path: string,
+  expected: ArtifactIdentity,
+  runId: string,
+  input: readonly ArtifactFile[],
 ): Promise<Manifest> {
-  checkRequest({ version: 1, schema: "ake-contracts/v1", artifactRoot: "artifact", expected, trustedScope: expected.scope });
+  checkRequest({
+    version: 1,
+    schema: "ake-contracts/v1",
+    artifactRoot: "artifact",
+    expected,
+    trustedScope: expected.scope,
+  });
   const identity = normalizedIdentity(expected);
   const ordered = [...input].sort((left, right) => compare(left.path, right.path));
   filePaths(ordered);
   const files: FileEntry[] = [];
   const candidate = { ...identity, runId, contentDigest: "0".repeat(64) };
-  checkSchema("Manifest", { ...candidate, files: ordered.map(({ path, schema }) =>
-    ({ path, schema, bytes: 0, rows: 0, sha256: candidate.contentDigest })) }, "MANIFEST_SCHEMA");
+  checkSchema(
+    "Manifest",
+    {
+      ...candidate,
+      files: ordered.map(({ path, schema }) => ({ path, schema, bytes: 0, rows: 0, sha256: candidate.contentDigest })),
+    },
+    "MANIFEST_SCHEMA",
+  );
   const root = freshDirectory(path);
   let totalBytes = 0;
   let totalRows = 0;

@@ -7,8 +7,12 @@ import type { CandidateRequest, Host, PromoteRequest, RecoverRequest, ReleaseReq
 
 async function main() {
   const [verb, ...args] = process.argv.slice(2);
-  requireRelease(["inspect", "approve", "promote", "rollback", "revoke", "rehearse"].includes(verb) &&
-    args.length === (verb === "rehearse" ? 4 : 6), "command_usage", 2);
+  requireRelease(
+    ["inspect", "approve", "promote", "rollback", "revoke", "rehearse"].includes(verb) &&
+      args.length === (verb === "rehearse" ? 4 : 6),
+    "command_usage",
+    2,
+  );
   const flags = new Map<string, string>();
   for (let at = 0; at < args.length; at += 2) flags.set(args[at], args[at + 1]);
   const request = flags.get("--request");

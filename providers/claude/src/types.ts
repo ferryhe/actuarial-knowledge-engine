@@ -80,11 +80,25 @@ export interface Receipt {
   requestDigest: string;
 }
 
-export type StopReason = "end_turn" | "stop_sequence" | "max_tokens" | "model_context_window_exceeded" |
-  "refusal" | "tool_use" | "pause_turn";
-export type Failure = "invalid_request" | "outbound_denied" | "invalid_config" | "replay_mismatch" |
-  "budget_exhausted" | "timeout" | "cancelled" | "throttled" | "unknown_model" | "transport_error" |
-  "provider_error" | "invalid_response" | "truncated" | "refused" | "invalid_output" | "invalid_citation";
+export type StopReason =
+  "end_turn" | "stop_sequence" | "max_tokens" | "model_context_window_exceeded" | "refusal" | "tool_use" | "pause_turn";
+export type Failure =
+  | "invalid_request"
+  | "outbound_denied"
+  | "invalid_config"
+  | "replay_mismatch"
+  | "budget_exhausted"
+  | "timeout"
+  | "cancelled"
+  | "throttled"
+  | "unknown_model"
+  | "transport_error"
+  | "provider_error"
+  | "invalid_response"
+  | "truncated"
+  | "refused"
+  | "invalid_output"
+  | "invalid_citation";
 export type ModelOutput =
   | { kind: StructuredTask; value: Json }
   | { kind: "answer"; parts: { text: string; citations: { spans: EvidenceSpan[] }[] }[] };
@@ -96,6 +110,5 @@ export type ModelResult = {
   usage: Usage;
   stopReason: StopReason | null;
 } & (
-  | { status: "ok"; diagnostics: []; output: ModelOutput }
-  | { status: Failure; diagnostics: [Failure]; output: null }
+  { status: "ok"; diagnostics: []; output: ModelOutput } | { status: Failure; diagnostics: [Failure]; output: null }
 );

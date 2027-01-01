@@ -5,13 +5,23 @@ import type { ExtractRequest } from "./index.ts";
 
 try {
   const [operation, requestFlag, path, outputFlag, output, ...extras] = process.argv.slice(2);
-  if (operation !== "extract" || requestFlag !== "--request" || !path || outputFlag !== "--out" || !output || extras.length) {
+  if (
+    operation !== "extract" ||
+    requestFlag !== "--request" ||
+    !path ||
+    outputFlag !== "--out" ||
+    !output ||
+    extras.length
+  ) {
     throw new ExtractError("usage_extract_request_out", 2);
   }
   const requestPath = resolve(path);
   let request: ExtractRequest;
-  try { request = JSON.parse(await readFile(requestPath, "utf8")); }
-  catch { throw new ExtractError("invalid_request", 2); }
+  try {
+    request = JSON.parse(await readFile(requestPath, "utf8"));
+  } catch {
+    throw new ExtractError("invalid_request", 2);
+  }
   const result = await extract(request, output, dirname(requestPath));
   console.log(JSON.stringify(result));
   if (result.status === "failed") {

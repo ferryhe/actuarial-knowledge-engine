@@ -35,7 +35,14 @@ function json(value: unknown): string {
   if (typeof value === "boolean" || value === null) return JSON.stringify(value);
   if (Array.isArray(value)) return "[" + Array.from(value, json).join(",") + "]";
   if (isObject(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value))) {
-    return "{" + Object.keys(value).sort().map((key) => json(key) + ":" + json(value[key])).join(",") + "}";
+    return (
+      "{" +
+      Object.keys(value)
+        .sort()
+        .map((key) => json(key) + ":" + json(value[key]))
+        .join(",") +
+      "}"
+    );
   }
   fail("JSON_VALUE");
 }
@@ -134,10 +141,12 @@ function invalidAt(schema: Schema, value: unknown, at: string): string | undefin
     const matches = options.filter((issue) => issue === undefined).length;
     if (matches === 1) return;
     if (matches > 1) return at;
-    const discriminated = isObject(value) && schema.oneOf.find((option) => {
-      const tags = Object.entries(option.properties ?? {}).filter(([, property]) => property.const !== undefined);
-      return tags.length > 0 && tags.every(([key, property]) => property.const === value[key]);
-    });
+    const discriminated =
+      isObject(value) &&
+      schema.oneOf.find((option) => {
+        const tags = Object.entries(option.properties ?? {}).filter(([, property]) => property.const !== undefined);
+        return tags.length > 0 && tags.every(([key, property]) => property.const === value[key]);
+      });
     return discriminated ? invalidAt(discriminated, value, at) : at;
   }
   if (schema.const !== undefined && schema.const !== value) return at;
@@ -145,16 +154,25 @@ function invalidAt(schema: Schema, value: unknown, at: string): string | undefin
 
   switch (schema.type) {
     case "string":
-      if (typeof value !== "string" || !value.isWellFormed() ||
-          value.length < (schema.minLength ?? 0) ||
-          (schema.pattern && !new RegExp(schema.pattern, "u").test(value)) ||
-          (schema.format === "date" && !day(value))) return at;
+      if (
+        typeof value !== "string" ||
+        !value.isWellFormed() ||
+        value.length < (schema.minLength ?? 0) ||
+        (schema.pattern && !new RegExp(schema.pattern, "u").test(value)) ||
+        (schema.format === "date" && !day(value))
+      )
+        return at;
       break;
     case "number":
     case "integer":
-      if (typeof value !== "number" || !Number.isFinite(value) ||
-          (schema.type === "integer" && !Number.isSafeInteger(value)) ||
-          value < (schema.minimum ?? -Infinity) || value > (schema.maximum ?? Infinity)) return at;
+      if (
+        typeof value !== "number" ||
+        !Number.isFinite(value) ||
+        (schema.type === "integer" && !Number.isSafeInteger(value)) ||
+        value < (schema.minimum ?? -Infinity) ||
+        value > (schema.maximum ?? Infinity)
+      )
+        return at;
       break;
     case "object":
       if (!isObject(value)) return at;
@@ -164,7 +182,10 @@ function invalidAt(schema: Schema, value: unknown, at: string): string | undefin
       for (const key of Object.keys(value)) {
         const pointer = child(at, key);
         if (schema.propertyNames && invalidAt(schema.propertyNames, key, pointer) !== undefined) return pointer;
-        const property = schema.properties && Object.hasOwn(schema.properties, key) ? schema.properties[key] : schema.additionalProperties;
+        const property =
+          schema.properties && Object.hasOwn(schema.properties, key)
+            ? schema.properties[key]
+            : schema.additionalProperties;
         if (property === false) return pointer;
         if (typeof property === "object") {
           const issue = invalidAt(property, value[key], pointer);
@@ -173,7 +194,12 @@ function invalidAt(schema: Schema, value: unknown, at: string): string | undefin
       }
       break;
     case "array":
-      if (!Array.isArray(value) || value.length < (schema.minItems ?? 0) || value.length > (schema.maxItems ?? Infinity)) return at;
+      if (
+        !Array.isArray(value) ||
+        value.length < (schema.minItems ?? 0) ||
+        value.length > (schema.maxItems ?? Infinity)
+      )
+        return at;
       for (const [index, item] of value.entries()) {
         const issue = invalidAt(schema.items!, item, child(at, index));
         if (issue !== undefined) return issue;

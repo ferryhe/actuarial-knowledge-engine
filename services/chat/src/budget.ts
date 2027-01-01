@@ -11,7 +11,8 @@ export class ChatError extends Error {
 export const natural = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0;
 export const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
-export const exact = (value: unknown, keys: string[]): value is Record<string, unknown> => object(value) && Object.keys(value).every((key) => keys.includes(key));
+export const exact = (value: unknown, keys: string[]): value is Record<string, unknown> =>
+  object(value) && Object.keys(value).every((key) => keys.includes(key));
 export const digest = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
 export const handle = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{48}$/u.test(value);
 
@@ -47,8 +48,13 @@ export function budget(now: () => number) {
   function reserve(keys: readonly [string, Limits][], limit: Readonly<WorkLimits>, signal: AbortSignal) {
     const day = Math.floor(now() / 86400000);
     const slots = keys.map(([key, limits]) => ({ key, limits, count: counter(daily, key, day) }));
-    if (slots.some(({ key, count, limits }) => (active.get(key) ?? 0) >= limits.concurrent ||
-        limit.maxCostNanoUsd > limits.dailyNanoUsd - count.value)) throw new ChatError("budget");
+    if (
+      slots.some(
+        ({ key, count, limits }) =>
+          (active.get(key) ?? 0) >= limits.concurrent || limit.maxCostNanoUsd > limits.dailyNanoUsd - count.value,
+      )
+    )
+      throw new ChatError("budget");
     for (const { key, count } of slots) {
       count.value += limit.maxCostNanoUsd;
       active.set(key, (active.get(key) ?? 0) + 1);
@@ -62,8 +68,11 @@ export function budget(now: () => number) {
     const call: ProviderCall = async (operation) => {
       signal.throwIfAborted();
       if (sealed || pending) throw new ChatError("budget");
-      const remaining = Object.freeze({ ...limit, maxTokens: limit.maxTokens - usage.tokens,
-        maxCostNanoUsd: limit.maxCostNanoUsd - usage.costNanoUsd });
+      const remaining = Object.freeze({
+        ...limit,
+        maxTokens: limit.maxTokens - usage.tokens,
+        maxCostNanoUsd: limit.maxCostNanoUsd - usage.costNanoUsd,
+      });
       if (!remaining.maxTokens || !remaining.maxCostNanoUsd) throw new ChatError("budget");
       calls++;
       const settled = Promise.withResolvers<void>();
@@ -94,7 +103,7 @@ export function budget(now: () => number) {
     };
     function finish() {
       sealed = true;
-      return finishing ??= (async () => {
+      return (finishing ??= (async () => {
         if (pending) await pending;
         for (const { key, count } of slots) {
           count.value += usage.costNanoUsd - limit.maxCostNanoUsd;
@@ -102,11 +111,14 @@ export function budget(now: () => number) {
           if (left) active.set(key, left);
           else active.delete(key);
         }
-      })();
+      })());
     }
     return {
       call,
-      metrics: (): { calls: number; usage: Usage } => ({ calls, usage: pending ? { tokens: limit.maxTokens, costNanoUsd: limit.maxCostNanoUsd } : { ...usage } }),
+      metrics: (): { calls: number; usage: Usage } => ({
+        calls,
+        usage: pending ? { tokens: limit.maxTokens, costNanoUsd: limit.maxCostNanoUsd } : { ...usage },
+      }),
       finish,
       exceeded,
     };

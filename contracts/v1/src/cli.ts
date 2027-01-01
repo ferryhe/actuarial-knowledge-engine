@@ -38,10 +38,19 @@ async function main(): Promise<number> {
     phase = "output";
     manifest = join(root, manifestName);
     const report = join(freshDirectory(output), "validation.json");
-    await writeFile(report, canonical({
-      version: 1, status: "ok", runId: verified.manifest.runId, contentDigest: verified.manifest.contentDigest,
-      files: verified.manifest.files.length, bytes: verified.bytes, rows: verified.rows,
-    }), { flag: "wx" });
+    await writeFile(
+      report,
+      canonical({
+        version: 1,
+        status: "ok",
+        runId: verified.manifest.runId,
+        contentDigest: verified.manifest.contentDigest,
+        files: verified.manifest.files.length,
+        bytes: verified.bytes,
+        rows: verified.rows,
+      }),
+      { flag: "wx" },
+    );
     console.log(JSON.stringify({ status: "ok", runId: verified.manifest.runId, manifest, report }));
     return 0;
   } catch (error) {
@@ -55,13 +64,19 @@ async function main(): Promise<number> {
     if (phase === "validation" && output && request) {
       try {
         report = join(freshDirectory(output), "validation.json");
-        await writeFile(report, canonical({ version: 1, status: "error", error: JSON.parse(JSON.stringify(diagnostic)) }), { flag: "wx" });
+        await writeFile(
+          report,
+          canonical({ version: 1, status: "error", error: JSON.parse(JSON.stringify(diagnostic)) }),
+          { flag: "wx" },
+        );
       } catch {
         report = undefined;
       }
     }
     console.error(JSON.stringify(diagnostic));
-    console.log(JSON.stringify({ status: "error", runId: null, manifest: null, report: report ?? null, error: diagnostic }));
+    console.log(
+      JSON.stringify({ status: "error", runId: null, manifest: null, report: report ?? null, error: diagnostic }),
+    );
     return status;
   }
 }

@@ -22,7 +22,10 @@ test("build reconciles the approved inventory before model work", async (t) => {
   const dropped = join(scratch, "dropped");
   request.adapter.expected["sources.jsonl"] = "0".repeat(64);
   await assert.rejects(build(request, dropped, base), forbidden("adapter_inventory"));
-  assert.deepEqual((await report(dropped)).events.map(({ stage }) => stage), ["adapter", "adapter", "build"]);
+  assert.deepEqual(
+    (await report(dropped)).events.map(({ stage }) => stage),
+    ["adapter", "adapter", "build"],
+  );
   await noCandidate(dropped);
 });
 
@@ -44,15 +47,20 @@ test("an apparently successful extraction cannot skip, duplicate or mismatch a r
   const request = await input();
   for (const fault of ["missing", "duplicate", "mismatch"] as const) {
     const out = join(scratch, fault);
-    await assert.rejects(build(request, out, base, { afterStage: async (stage, artifact) => {
-      if (stage !== "extract") return;
-      const path = join(artifact, "read-receipts.jsonl");
-      const entries = await rows<{ sourceId: string }>(path);
-      if (fault === "missing") entries.shift();
-      if (fault === "duplicate") entries.push(entries[0]);
-      if (fault === "mismatch") entries[0].sourceId = "wrong";
-      await writeFile(path, entries.map(canonical).join(""));
-    } }), forbidden("extract_coverage"));
+    await assert.rejects(
+      build(request, out, base, {
+        afterStage: async (stage, artifact) => {
+          if (stage !== "extract") return;
+          const path = join(artifact, "read-receipts.jsonl");
+          const entries = await rows<{ sourceId: string }>(path);
+          if (fault === "missing") entries.shift();
+          if (fault === "duplicate") entries.push(entries[0]);
+          if (fault === "mismatch") entries[0].sourceId = "wrong";
+          await writeFile(path, entries.map(canonical).join(""));
+        },
+      }),
+      forbidden("extract_coverage"),
+    );
     const { events } = await report(out);
     assert(events.some(({ stage, status, artifact }) => stage === "extract" && status === "failed" && !!artifact));
     assert(!events.some(({ stage }) => stage === "resolve"));
@@ -64,11 +72,16 @@ test("a missing analysis receipt blocks organization and candidate commit", asyn
   const scratch = await workspace(t);
   const request = await input();
   const out = join(scratch, "analyzer");
-  await assert.rejects(build(request, out, base, { afterStage: async (stage, artifact) => {
-    if (stage !== "analyze") return;
-    const path = join(artifact, "read-receipts.jsonl");
-    await writeFile(path, (await rows(path)).slice(1).map(canonical).join(""));
-  } }), forbidden("analyze_coverage"));
+  await assert.rejects(
+    build(request, out, base, {
+      afterStage: async (stage, artifact) => {
+        if (stage !== "analyze") return;
+        const path = join(artifact, "read-receipts.jsonl");
+        await writeFile(path, (await rows(path)).slice(1).map(canonical).join(""));
+      },
+    }),
+    forbidden("analyze_coverage"),
+  );
   const { events } = await report(out);
   assert(!events.some(({ stage }) => stage === "organize"));
   await noCandidate(out);
@@ -81,11 +94,16 @@ test("interrupted and full staging writes never expose a candidate, and resume v
   await writeFile(active, "independent marker\n");
   for (const simulated of ["interrupted", "ENOSPC"] as const) {
     const out = join(scratch, simulated);
-    await assert.rejects(build(request, out, base, { beforeCommit: async (staging) => {
-      await writeFile(join(staging, "wiki/partial.md"), "# truncated");
-      await noCandidate(out);
-      throw Object.assign(new Error(simulated), { code: simulated });
-    } }), forbidden(simulated === "interrupted" ? "unexpected_error" : "disk_full"));
+    await assert.rejects(
+      build(request, out, base, {
+        beforeCommit: async (staging) => {
+          await writeFile(join(staging, "wiki/partial.md"), "# truncated");
+          await noCandidate(out);
+          throw Object.assign(new Error(simulated), { code: simulated });
+        },
+      }),
+      forbidden(simulated === "interrupted" ? "unexpected_error" : "disk_full"),
+    );
     assert.equal((await report(out)).events.at(-1)?.stage, "candidate");
     assert.equal((await report(out)).events.at(-1)?.status, "failed");
     await noCandidate(out);
@@ -99,8 +117,10 @@ test("interrupted and full staging writes never expose a candidate, and resume v
       const result = await resume(request, out, base);
       const audit = await report(out);
       assert.equal(result.status, "ok");
-      const damaged = audit.events.find(({ stage, status, artifact }) => stage === "resolve" && status === "failed" &&
-        artifact?.startsWith("failures/"));
+      const damaged = audit.events.find(
+        ({ stage, status, artifact }) =>
+          stage === "resolve" && status === "failed" && artifact?.startsWith("failures/"),
+      );
       assert(damaged?.artifact);
       assert.equal(await readFile(join(out, damaged.artifact, "resolution-report.json"), "utf8"), "{\n");
       assert(audit.events.some(({ stage, status }) => stage === "adapter" && status === "reused"));
@@ -120,17 +140,21 @@ test("a second writer is refused and a private report failure after rename can b
   const out = join(scratch, "race");
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
-  const first = build(request, out, base, { beforeCommit: async () => {
-    reached.resolve();
-    await release.promise;
-    await rm(join(out, "build-report.json"), { force: true });
-    await mkdir(join(out, "build-report.json"));
-  } });
+  const first = build(request, out, base, {
+    beforeCommit: async () => {
+      reached.resolve();
+      await release.promise;
+      await rm(join(out, "build-report.json"), { force: true });
+      await mkdir(join(out, "build-report.json"));
+    },
+  });
   await Promise.race([reached.promise, first]);
   try {
     await assert.rejects(resume(request, out, base), forbidden("writer_busy"));
     await noCandidate(out);
-  } finally { release.resolve(); }
+  } finally {
+    release.resolve();
+  }
   const committed = await first;
   assert.equal(committed.reportPending, true);
   await readCandidate(join(out, "candidate"), committed.contentDigest, request.trustedScope);
@@ -155,9 +179,14 @@ test("resume rejects changed raw bytes before regenerating a damaged checkpoint"
   await writeFile(copy, await readFile(resolve(base, request.schema.path)));
   request.schema.path = copy;
   const out = join(scratch, "changed-input");
-  await assert.rejects(build(request, out, base, { beforeCommit: async () => {
-    throw Object.assign(new Error("simulated disk exhaustion"), { code: "ENOSPC" });
-  } }), forbidden("disk_full"));
+  await assert.rejects(
+    build(request, out, base, {
+      beforeCommit: async () => {
+        throw Object.assign(new Error("simulated disk exhaustion"), { code: "ENOSPC" });
+      },
+    }),
+    forbidden("disk_full"),
+  );
   const invalid = join(stage(out, "resolve"), "resolution-report.json");
   await writeFile(invalid, "{\n");
   await writeFile(copy, "changed schema bytes\n");
@@ -172,15 +201,25 @@ test("a process that exits during a candidate write leaves a recoverable private
   const script = [
     'import { writeFile } from "node:fs/promises";',
     'import { join } from "node:path";',
-    'const { build } = await import(process.argv[1]);',
-    'const { input, base } = await import(process.argv[2]);',
-    'await build(await input(), process.argv[3], base, { beforeCommit: async (staging) => {',
+    "const { build } = await import(process.argv[1]);",
+    "const { input, base } = await import(process.argv[2]);",
+    "await build(await input(), process.argv[3], base, { beforeCommit: async (staging) => {",
     '  await writeFile(join(staging, "wiki/partial.md"), "# interrupted");',
-    '  process.exit(99);',
-    '} });',
+    "  process.exit(99);",
+    "} });",
   ].join("\n");
-  const processResult = spawnSync(process.execPath, ["--input-type=module", "--eval", script,
-    new URL("../src/index.ts", import.meta.url).href, new URL("./fixture.ts", import.meta.url).href, out], { encoding: "utf8" });
+  const processResult = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      script,
+      new URL("../src/index.ts", import.meta.url).href,
+      new URL("./fixture.ts", import.meta.url).href,
+      out,
+    ],
+    { encoding: "utf8" },
+  );
   assert.equal(processResult.status, 99, processResult.stderr);
   await noCandidate(out);
   assert((await readdir(out)).some((path) => path.startsWith(".candidate-")));

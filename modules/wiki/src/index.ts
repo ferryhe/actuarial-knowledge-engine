@@ -30,9 +30,14 @@ export async function render(input: RenderRequest, output: string, base = proces
   const request = structuredClone(input);
   const data = await load(request, base);
   check(!request.previous || localPath(request.previous.path), "previous_pin", 2);
-  check(!within(resolve(base, request.review.directory), target) &&
-    (!request.previous || basename(request.previous.path).toLowerCase() !== "page-map.json" ||
-      !within(dirname(resolve(base, request.previous.path)), target)), "output_inside_input", 2);
+  check(
+    !within(resolve(base, request.review.directory), target) &&
+      (!request.previous ||
+        basename(request.previous.path).toLowerCase() !== "page-map.json" ||
+        !within(dirname(resolve(base, request.previous.path)), target)),
+    "output_inside_input",
+    2,
+  );
   const budget = request.maxPageBytes ?? 8192;
   check(Number.isSafeInteger(budget) && budget >= 1024, "page_budget", 2);
   const [org, changed] = await Promise.all([organize(data, request, base), changes(data, request, base)]);
@@ -48,22 +53,34 @@ export async function render(input: RenderRequest, output: string, base = proces
     await write("changes.json", canonical(changed));
     const actual = await readdir(join(stage, "wiki"));
     check(actual.length === files.size, "readback_inventory");
-    const written = new Map(await Promise.all(actual.map(async (name) => {
-      const path = "wiki/" + name;
-      return [path, await readFile(join(stage, path))] as const;
-    })));
+    const written = new Map(
+      await Promise.all(
+        actual.map(async (name) => {
+          const path = "wiki/" + name;
+          return [path, await readFile(join(stage, path))] as const;
+        }),
+      ),
+    );
     const writtenMap = await readFile(join(stage, "page-map.json"), "utf8");
     check(writtenMap === canonical(map), "readback_inventory");
     const coverage = reconcile(data, org, JSON.parse(writtenMap) as PageMap, written);
     await write("lint.json", canonical(org.lint));
     const paths = [...files.keys(), "page-map.json", "changes.json", "lint.json"].sort(order);
-    const entries = await Promise.all(paths.map(async (path) => {
-      const bytes = await readFile(join(stage, path));
-      return { path, bytes: bytes.length, sha256: sha256(bytes) };
-    }));
+    const entries = await Promise.all(
+      paths.map(async (path) => {
+        const bytes = await readFile(join(stage, path));
+        return { path, bytes: bytes.length, sha256: sha256(bytes) };
+      }),
+    );
     const body = { version: 1, stage: "wiki", status: "ok", coverage, scopeDigest: data.scopeDigest, files: entries };
     const digest = contentDigest(body);
-    const result = { status: "ok" as const, runId: digest.slice(0, 32), manifest: "manifest.json", contentDigest: digest, coverage };
+    const result = {
+      status: "ok" as const,
+      runId: digest.slice(0, 32),
+      manifest: "manifest.json",
+      contentDigest: digest,
+      coverage,
+    };
     await write(result.manifest, canonical({ ...body, runId: result.runId, contentDigest: digest }));
     await fresh(target);
     await rename(stage, target);

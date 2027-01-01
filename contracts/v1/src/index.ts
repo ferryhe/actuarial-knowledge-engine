@@ -11,15 +11,17 @@ export type * from "./types.ts";
 
 type Row = RowTypes[keyof RowTypes];
 
-export async function* readArtifactRows(
-  request: ValidationRequest, base: string, path: string,
-): AsyncGenerator<Row> {
+export async function* readArtifactRows(request: ValidationRequest, base: string, path: string): AsyncGenerator<Row> {
   const { manifest } = await verifyArtifact(request, base);
   for await (const row of verifiedRows(request, base, manifest, path)) {
     if ("access" in row && !visible(row.access, manifest.scope)) continue;
     if ("fields" in row) {
-      if (!manifest.scope.tools.includes("read-evidence") || !sourceInScope(row, manifest.scope) ||
-          Object.values(row.fields).some((field) => !visible(field.access, manifest.scope))) continue;
+      if (
+        !manifest.scope.tools.includes("read-evidence") ||
+        !sourceInScope(row, manifest.scope) ||
+        Object.values(row.fields).some((field) => !visible(field.access, manifest.scope))
+      )
+        continue;
     } else if ("date" in row && row.date.status === "known" && !dateInScope(row.date.value, manifest.scope)) {
       continue;
     }
@@ -30,8 +32,12 @@ export async function* readArtifactRows(
 export async function readEvidence(request: ValidationRequest, base: string, span: EvidenceSpan): Promise<string> {
   checkRequest(request);
   checkSchema("EvidenceSpan", span, "EVIDENCE_SCHEMA");
-  if (span.kbId !== request.expected.kbId || span.scopeDigest !== scopeDigest(request.expected.scope) ||
-      !request.expected.scope.tools.includes("read-evidence")) fail("EVIDENCE_POLICY", "/scopeDigest");
+  if (
+    span.kbId !== request.expected.kbId ||
+    span.scopeDigest !== scopeDigest(request.expected.scope) ||
+    !request.expected.scope.tools.includes("read-evidence")
+  )
+    fail("EVIDENCE_POLICY", "/scopeDigest");
 
   const { manifest } = await verifyArtifact(request, base);
   let source: Source | undefined;
@@ -53,7 +59,8 @@ export async function readEvidence(request: ValidationRequest, base: string, spa
   if (!declared || canonical(declared) !== canonical(span)) fail("EVIDENCE_MISSING", "/id");
   if (!source) fail("SOURCE_MISSING", "/sourceId");
   if (source.digest !== span.sourceDigest) fail("SOURCE_DIGEST", "/sourceDigest");
-  if (!sourceInScope(source, manifest.scope) || !visible(source.access, manifest.scope)) fail("SOURCE_ACCESS", "/sourceId");
+  if (!sourceInScope(source, manifest.scope) || !visible(source.access, manifest.scope))
+    fail("SOURCE_ACCESS", "/sourceId");
   const field = Object.hasOwn(source.fields, span.field) ? source.fields[span.field] : undefined;
   if (!field) fail("FIELD_MISSING", "/field");
   if (!visible(field.access, manifest.scope)) fail("FIELD_ACCESS", "/field");

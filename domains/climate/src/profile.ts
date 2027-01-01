@@ -34,18 +34,24 @@ export const climateProfile = {
 
 export function alias(value: string, aliases: Record<string, readonly string[]>): string {
   const term = value.trim().toLowerCase();
-  return Object.entries(aliases).find(([key, names]) =>
-    key.toLowerCase() === term || names.some(name => name.toLowerCase() === term))?.[0] ?? value.trim();
+  return (
+    Object.entries(aliases).find(
+      ([key, names]) => key.toLowerCase() === term || names.some((name) => name.toLowerCase() === term),
+    )?.[0] ?? value.trim()
+  );
 }
 
-const dateLabelRole = (role: string) =>
-  new RegExp("(?:^|[–—(]\\s*|\\s-\\s*)(?:" + role + ")(?=\\s*(?:[().]|$))", "i");
+const dateLabelRole = (role: string) => new RegExp("(?:^|[–—(]\\s*|\\s-\\s*)(?:" + role + ")(?=\\s*(?:[().]|$))", "i");
 
 const roles = [
   ["dateLabel", dateLabelRole("comment deadline|consultation deadline"), "consultation-close"],
   ["title", /\bregistration (?:closes?|deadline)\b/i, "registration-close"],
   ["dateLabel", dateLabelRole("registration deadline"), "registration-close"],
-  ["title", /\b(?:consultation|expert review|public comments?|stakeholder feedback) closes?\b|\bcomments? (?:due|deadline)\b/i, "consultation-close"],
+  [
+    "title",
+    /\b(?:consultation|expert review|public comments?|stakeholder feedback) closes?\b|\bcomments? (?:due|deadline)\b/i,
+    "consultation-close",
+  ],
   ["title", /\bconsultation (?:opens?|launches?)\b/i, "consultation-open"],
   ["title", /\bproposed effective date\b/i, "proposed-effective-date"],
   ["dateLabel", dateLabelRole("proposed effective date"), "proposed-effective-date"],
@@ -68,32 +74,43 @@ const scheduleStatements = [
 const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 
 function confirmsStart(text: string, start: string): boolean {
-  if (scheduleNotes.some(note => note.test(text))) return true;
+  if (scheduleNotes.some((note) => note.test(text))) return true;
 
   // A quoted schedule may refer to a different event.
   const month = months[Number(start.slice(5, 7)) - 1] + "[a-z]*";
   const day = start.slice(8).replace(/^0/, "0?");
   const range = "(?:\\s*(?:[-–]|to)\\s*\\d{1,2})?";
-  const startDate = new RegExp("^(?:" + day + range + " " + month + "\\b|" + month + " " + day + "\\b" + range +
-    ")(?:,?\\s+(\\d{4})\\b)?", "i");
-  return scheduleStatements.some(statement => {
+  const startDate = new RegExp(
+    "^(?:" + day + range + " " + month + "\\b|" + month + " " + day + "\\b" + range + ")(?:,?\\s+(\\d{4})\\b)?",
+    "i",
+  );
+  return scheduleStatements.some((statement) => {
     const dates = text.match(statement)?.[1];
     const match = dates?.match(startDate);
     return !!match && (!match[1] || match[1] === start.slice(0, 4));
   });
 }
-const applicationTitle = /^[^:—–!?]*\b(?:regulation|directive|statute|act|law|rule)\b(?:\s+\([^)]*\))?\s+(?:applies to\s+|starts? to apply(?:\s+to\s+|\s*[:—–-]\s*))\S/i;
-const provisional = /\b(?:draft|proposed|proposal|tentative|would|could|may (?:apply|start|enter|take effect)|if (?:adopted|approved|enacted))\b/i;
+const applicationTitle =
+  /^[^:—–!?]*\b(?:regulation|directive|statute|act|law|rule)\b(?:\s+\([^)]*\))?\s+(?:applies to\s+|starts? to apply(?:\s+to\s+|\s*[:—–-]\s*))\S/i;
+const provisional =
+  /\b(?:draft|proposed|proposal|tentative|would|could|may (?:apply|start|enter|take effect)|if (?:adopted|approved|enacted))\b/i;
 
 function namesEventEnding(title: string): boolean {
   const subject = title.match(/^([^:;!?—–]+?)\s+(?:ends|closes|concludes)(?=\s*(?:$|[,(]))/i)?.[1];
-  const otherMilestone = /\b(?:when|whether|how|call for|(?:registration|application|proposal|submission|comment)s? (?:for|to|period|window))\b/i;
-  return !!subject && !otherMilestone.test(subject) &&
+  const otherMilestone =
+    /\b(?:when|whether|how|call for|(?:registration|application|proposal|submission|comment)s? (?:for|to|period|window))\b/i;
+  return (
+    !!subject &&
+    !otherMilestone.test(subject) &&
     (/\b(?:conference|congress|event|forum|meeting|season|session|stocktake|summit|webinar|workshop)$/i.test(subject) ||
-      /\b[A-Z]{2,}[- ]?\d+$/.test(subject));
+      /\b[A-Z]{2,}[- ]?\d+$/.test(subject))
+  );
 }
 
-export function dateRole(entry: { date?: string; endDate?: string; title: string; dateLabel: string; text: string }, category: string) {
+export function dateRole(
+  entry: { date?: string; endDate?: string; title: string; dateLabel: string; text: string },
+  category: string,
+) {
   const date = entry.date;
   const hasDay = isDay(date);
   const isProvisional = provisional.test(entry.title + " " + entry.dateLabel);
@@ -111,21 +128,31 @@ export function dateRole(entry: { date?: string; endDate?: string; title: string
     if (/(?:^|[–—:]\s*|\s-\s*)target completion$/i.test(entry.title)) {
       return { role: "target-completion", field: "title" } as const;
     }
-    if (/^(?:on or before|no later than|by)\b/i.test(entry.dateLabel) &&
-        /\b(?:requires?\b[^.;!?\n]*\bto\s+|must\s+)submit\b[^.;!?\n]*\b(?:no later than|on or before)\b/i.test(entry.text)) {
+    if (
+      /^(?:on or before|no later than|by)\b/i.test(entry.dateLabel) &&
+      /\b(?:requires?\b[^.;!?\n]*\bto\s+|must\s+)submit\b[^.;!?\n]*\b(?:no later than|on or before)\b/i.test(entry.text)
+    ) {
       return { role: "deadline", field: "text" } as const;
     }
-    if (hasDay && /^[^:;!?—–]*\bprogram(?:me)? at \S/i.test(entry.title) &&
-        !/\b(?:report on|publication|publish(?:ed|es)|releas(?:e|ed|es))\b/i.test(entry.title)) {
+    if (
+      hasDay &&
+      /^[^:;!?—–]*\bprogram(?:me)? at \S/i.test(entry.title) &&
+      !/\b(?:report on|publication|publish(?:ed|es)|releas(?:e|ed|es))\b/i.test(entry.title)
+    ) {
       return { role: "event-start", field: "title" } as const;
     }
     return { role: "publication", field: "dateLabel" } as const;
   }
   if (namesEventEnding(entry.title)) return { role: "event-end", field: "title" } as const;
   if (deadline) return { role: "deadline", field: "dateLabel" } as const;
-  if (category === "REVIEW" && hasDay && isDay(entry.endDate) && date <= entry.endDate &&
-      /^[^:;!?—–]*\bexpert review(?: opens?)?\s*$/i.test(entry.title) &&
-      !/\b(?:about|discussion of|meeting on)\b/i.test(entry.title)) {
+  if (
+    category === "REVIEW" &&
+    hasDay &&
+    isDay(entry.endDate) &&
+    date <= entry.endDate &&
+    /^[^:;!?—–]*\bexpert review(?: opens?)?\s*$/i.test(entry.title) &&
+    !/\b(?:about|discussion of|meeting on)\b/i.test(entry.title)
+  ) {
     return { role: "expert-review-open", field: "title" } as const;
   }
   if (hasDay && confirmsStart(entry.text, date)) {

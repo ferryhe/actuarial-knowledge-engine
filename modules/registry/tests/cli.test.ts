@@ -10,8 +10,11 @@ import { sha256 } from "../../../contracts/v1/src/index.ts";
 test("offline CLI writes one deterministic scope and leaves denied output absent", () => {
   const cwd = fileURLToPath(new URL("..", import.meta.url));
   const scratch = mkdtempSync(join(tmpdir(), "registry test "));
-  const run = (request: string, out: string) => spawnSync(process.execPath,
-    ["src/cli.ts", "resolve", "--request", request, "--out", join(scratch, out)], { cwd, encoding: "utf8" });
+  const run = (request: string, out: string) =>
+    spawnSync(process.execPath, ["src/cli.ts", "resolve", "--request", request, "--out", join(scratch, out)], {
+      cwd,
+      encoding: "utf8",
+    });
   try {
     const first = run("fixtures/resolve.json", "first");
     const second = run("fixtures/resolve.json", "second");
@@ -20,7 +23,11 @@ test("offline CLI writes one deterministic scope and leaves denied output absent
     assert.deepEqual(first.stdout, second.stdout);
     const bytes = readFileSync(join(scratch, "first", "scope.json"));
     assert.deepEqual(bytes, readFileSync(join(scratch, "second", "scope.json")));
-    assert.deepEqual(JSON.parse(first.stdout), { status: "ok", runId: sha256(bytes).slice(0, 32), manifest: "scope.json" });
+    assert.deepEqual(JSON.parse(first.stdout), {
+      status: "ok",
+      runId: sha256(bytes).slice(0, 32),
+      manifest: "scope.json",
+    });
     assert.equal(JSON.parse(bytes.toString()).scope.inputRevision, "demo-v1");
     assert.equal(run("fixtures/resolve.json", "first").status, 2);
     const denied = run("fixtures/invalid/resolve.json", "denied");

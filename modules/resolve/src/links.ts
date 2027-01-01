@@ -1,22 +1,44 @@
 import { contentDigest } from "../../../contracts/v1/src/index.ts";
 import type { Claim, EvidenceSpan, Source } from "../../../contracts/v1/src/index.ts";
 import { climateProfile } from "../../../domains/climate/src/index.ts";
-import { calendarDate, climateNamespace, fieldInScope, latestDay, locator, meta, quote, requireInput, sorted } from "./input.ts";
+import {
+  calendarDate,
+  climateNamespace,
+  fieldInScope,
+  latestDay,
+  locator,
+  meta,
+  quote,
+  requireInput,
+  sorted,
+} from "./input.ts";
 import type { Inputs } from "./input.ts";
 
 export const normalized = (text: string) => text.trim().normalize("NFC").replace(/\s+/gu, " ").toLowerCase();
 
 export const escape = (phrase: string) => phrase.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-export const mentions = (phrase: string, text: string) => new RegExp(
-  "(?:^|[^\\p{L}\\p{N}])" + escape(normalized(phrase)) + "(?=$|[^\\p{L}\\p{N}])", "u",
-).test(normalized(text));
+export const mentions = (phrase: string, text: string) =>
+  new RegExp("(?:^|[^\\p{L}\\p{N}])" + escape(normalized(phrase)) + "(?=$|[^\\p{L}\\p{N}])", "u").test(
+    normalized(text),
+  );
 
 export function citation(inputs: Inputs, source: Source, field: string, start: number, end: number) {
-  const origin = { kbId: source.kbId, scopeDigest: inputs.anchors.scopeDigest, sourceId: source.id,
-    sourceDigest: source.digest, field, start, end };
+  const origin = {
+    kbId: source.kbId,
+    scopeDigest: inputs.anchors.scopeDigest,
+    sourceId: source.id,
+    sourceDigest: source.digest,
+    field,
+    start,
+    end,
+  };
   return {
-    ...origin, id: contentDigest(origin), quote: quote(source, field, start, end), edition: source.edition,
-    revision: source.revision, locator: locator(source),
+    ...origin,
+    id: contentDigest(origin),
+    quote: quote(source, field, start, end),
+    edition: source.edition,
+    revision: source.revision,
+    locator: locator(source),
   };
 }
 
@@ -69,8 +91,9 @@ export function identities(inputs: Inputs) {
     const ids = matches(term);
     if (ids.size === 1) return [...ids][0];
     if (!ids.size) return;
-    const explicit = new Set(entries.filter(({ id, name }) =>
-      ids.has(id) && context.some((text) => mentions(name, text))).map(({ id }) => id));
+    const explicit = new Set(
+      entries.filter(({ id, name }) => ids.has(id) && context.some((text) => mentions(name, text))).map(({ id }) => id),
+    );
     if (explicit.size === 1) return [...explicit][0];
   }
 
@@ -97,20 +120,27 @@ export function linkDraft(inputs: Inputs, { identify, onlyNamed } = identities(i
   const supersession = new Map<string, Set<string>>();
   const reviewed = new Map<string, { newer: string; older: string }>();
   const relatedVersions = new Map<string, Set<string>>();
-  const recordIdByClaim = new Map(claims.map((claim) =>
-    [claim.id, inputs.bySource.get(String(meta(claim).sourceId))?.id]));
+  const recordIdByClaim = new Map(
+    claims.map((claim) => [claim.id, inputs.bySource.get(String(meta(claim).sourceId))?.id]),
+  );
 
   function recordRevision(id: string) {
     const record = inputs.records.get(id);
     const source = record && inputs.permitted.get(record.sourceIds[0]);
     if (!record || !source) return;
-    const field = ["labels", "title", "text"].find((field) =>
-      fieldInScope(source, field, scope) && source.fields[field].text.length);
+    const field = ["labels", "title", "text"].find(
+      (field) => fieldInScope(source, field, scope) && source.fields[field].text.length,
+    );
     if (!field) return;
     const archive = record.extensions?.[climateNamespace];
     return {
-      recordId: id, sourceId: source.id, revision: record.revision, edition: source.edition,
-      recordedAsOf: source.date, date: record.date, eventPeriod: archive?.eventPeriod ?? null,
+      recordId: id,
+      sourceId: source.id,
+      revision: record.revision,
+      edition: source.edition,
+      recordedAsOf: source.date,
+      date: record.date,
+      eventPeriod: archive?.eventPeriod ?? null,
       evidence: citation(inputs, source, field, 0, Buffer.byteLength(source.fields[field].text)),
     };
   }
@@ -158,18 +188,33 @@ export function linkDraft(inputs: Inputs, { identify, onlyNamed } = identities(i
     const date = (revision: NonNullable<typeof newRevision>) =>
       revision.recordedAsOf.status === "known" ? latestDay(revision.recordedAsOf.value)! : "";
     requireInput(date(oldRevision) <= date(newRevision), "replacement_date_order");
-    for (const [sourceId, revision] of [[newRevision.sourceId, oldRevision.sourceId], [oldRevision.sourceId, newRevision.sourceId]]) {
+    for (const [sourceId, revision] of [
+      [newRevision.sourceId, oldRevision.sourceId],
+      [oldRevision.sourceId, newRevision.sourceId],
+    ]) {
       const otherVersions = relatedVersions.get(sourceId) ?? new Set<string>();
       otherVersions.add(revision);
       relatedVersions.set(sourceId, otherVersions);
     }
-    relations.push(rowId({ kbId, predicate: "supersedes", subjectId: newer, objectId: older,
-      newer: newRevision, older: oldRevision, publication: "proposed" }));
+    relations.push(
+      rowId({
+        kbId,
+        predicate: "supersedes",
+        subjectId: newer,
+        objectId: older,
+        newer: newRevision,
+        older: oldRevision,
+        publication: "proposed",
+      }),
+    );
   }
 
   const supersedes = (newer: string, older: string) => !!revisions.get(newer) && reaches(newer, older);
 
-  const groups = new Map<string, { basis: Record<string, string>; claim: Claim; value: string; comparison: string }[]>();
+  const groups = new Map<
+    string,
+    { basis: Record<string, string>; claim: Claim; value: string; comparison: string }[]
+  >();
   const sourcesBySubject = new Map<string, Map<string, Set<string>>>();
   for (const claim of claims) {
     const { kind, role, status, sourceId } = meta(claim);
@@ -188,15 +233,35 @@ export function linkDraft(inputs: Inputs, { identify, onlyNamed } = identities(i
     }
     if (kind === "entity") {
       const entity = identify(fields.name);
-      if (entity) relations.push(rowId({ kbId, predicate: "identifies", subjectId: claim.id, objectId: entity,
-        asOf: claim.date, evidence: claimEvidence(inputs, claim), publication: "proposed" }));
+      if (entity)
+        relations.push(
+          rowId({
+            kbId,
+            predicate: "identifies",
+            subjectId: claim.id,
+            objectId: entity,
+            asOf: claim.date,
+            evidence: claimEvidence(inputs, claim),
+            publication: "proposed",
+          }),
+        );
     }
     if (kind === "relation") {
       const subject = identify(fields.subject);
       const object = identify(fields.object);
       if (subject && object && known(fields.predicate) && !/supersed|replac/iu.test(fields.predicate)) {
-        relations.push(rowId({ kbId, predicate: fields.predicate, subjectId: subject, objectId: object,
-          claimId: claim.id, asOf: claim.date, evidence: claimEvidence(inputs, claim), publication: "proposed" }));
+        relations.push(
+          rowId({
+            kbId,
+            predicate: fields.predicate,
+            subjectId: subject,
+            objectId: object,
+            claimId: claim.id,
+            asOf: claim.date,
+            evidence: claimEvidence(inputs, claim),
+            publication: "proposed",
+          }),
+        );
       }
     }
 
@@ -204,9 +269,23 @@ export function linkDraft(inputs: Inputs, { identify, onlyNamed } = identities(i
     let value = fields.value;
     let comparison: string | undefined;
     let basis: Record<string, unknown> | undefined;
-    if (kind === "metric" && known(value) && /^[+-]?\d+(?:\.\d+)?$/u.test(value) && Number.isFinite(Number(value)) &&
-        ["measured", "observed", "estimated", "projected", "modelled"].includes(String(status))) {
-      const dimensions = ["metric", "units", "denominator", "geography", "population", "period", "baseline", "scenario"];
+    if (
+      kind === "metric" &&
+      known(value) &&
+      /^[+-]?\d+(?:\.\d+)?$/u.test(value) &&
+      Number.isFinite(Number(value)) &&
+      ["measured", "observed", "estimated", "projected", "modelled"].includes(String(status))
+    ) {
+      const dimensions = [
+        "metric",
+        "units",
+        "denominator",
+        "geography",
+        "population",
+        "period",
+        "baseline",
+        "scenario",
+      ];
       if (dimensions.every((key) => known(fields[key]))) {
         basis = { ...fields, role, status };
         delete basis.value;
@@ -244,7 +323,10 @@ export function linkDraft(inputs: Inputs, { identify, onlyNamed } = identities(i
         const b = recordIdByClaim.get(right.claim.id);
         if (left.comparison === right.comparison || (a && b && (supersedes(a, b) || supersedes(b, a)))) continue;
         const sides = [left, right].map(({ claim, value }) => ({
-          claimId: claim.id, value, asOf: claim.date, evidence: claimEvidence(inputs, claim),
+          claimId: claim.id,
+          value,
+          asOf: claim.date,
+          evidence: claimEvidence(inputs, claim),
         }));
         conflicts.push(rowId({ kbId, kind: "draft_disagreement", basis: left.basis, sides }));
       }
