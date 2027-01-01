@@ -9,6 +9,7 @@ import type { Filters, EffectiveFilters } from "../chat/src/types.ts";
 import {
   browseIntent,
   browseRecords,
+  comparisonRows,
   eventPeriod,
   futureCalendar,
   futureEventTopic,
@@ -17,11 +18,13 @@ import {
   needsSearchPlan,
   requestedCountry,
   retrieve,
+  sourceOnly,
+  sourceRows,
   topicalOverview,
 } from "./archive.ts";
 import type { Record as PublicRecord } from "./archive.ts";
 import { openBudget } from "./budget.ts";
-import { answer, browseAnswers, BudgetLimit, searchPlan } from "./model.ts";
+import { answer, browseAnswers, BudgetLimit, searchPlan, sourceAnswer } from "./model.ts";
 import type { Evidence } from "./model.ts";
 
 const prefix = "/v1/sites/climate/";
@@ -284,11 +287,18 @@ export function createPublicChat(
       if (previous && (!isDeepStrictEqual(filters, previous.filters) || explicitCutoff !== previous.explicitCutoff))
         throw denied("filters");
       if (!budget.ready()) throw unavailable("provider");
-      const direct = browseIntent(question!.question, records);
       const prior = previous?.prior ?? [];
-      let rows = direct
-        ? browseRecords(question!.question, direct, records, filters, explicitCutoff)
-        : retrieve(records, question!.question, filters, prior, explicitCutoff);
+      const lookup = sourceRows(question!.question, records, filters, prior, explicitCutoff);
+      if (lookup && lookup.length > 1)
+        return send(200, { status: "clarification_required", requestId, code: "ambiguous_source" });
+      const comparison = comparisonRows(question!.question, records, filters, explicitCutoff);
+      const direct = lookup || comparison ? undefined : browseIntent(question!.question, records);
+      let rows =
+        lookup ??
+        comparison ??
+        (direct
+          ? browseRecords(question!.question, direct, records, filters, explicitCutoff)
+          : retrieve(records, question!.question, filters, prior, explicitCutoff));
       const calendar = futureCalendar(question!.question)
         ? {
             kind: "events" as const,
@@ -309,7 +319,8 @@ export function createPublicChat(
         !direct && calendar && futureEventTopic(question!.question, records).length
           ? browseAnswers(question!.question, calendar, calendarRows!)
           : [];
-      const needsPlan = !direct && !eventAnswers.length && needsSearchPlan(question!.question, rows, prior);
+      const needsPlan =
+        !lookup && !comparison && !direct && !eventAnswers.length && needsSearchPlan(question!.question, rows, prior);
       if (!rows.length && !eventAnswers.length && !needsPlan)
         return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
       if (concurrent >= maxConcurrent || previous?.pending || (!previous && sessions.size + opening >= maxSessions)) {
@@ -345,25 +356,30 @@ export function createPublicChat(
         }
         if (!rows.length && !eventAnswers.length)
           return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
-        const results = eventAnswers.length
-          ? eventAnswers
-          : browse
-            ? browseAnswers(question!.question, browse, rows)
-            : await answer(
-                question!.question,
-                rows,
-                apiKey,
-                budget,
-                signal,
-                transport,
-                previous?.evidence.values() ?? [],
-                beforeCall,
-                keywords,
-              );
+        const results =
+          lookup && sourceOnly(question!.question, lookup[0])
+            ? [sourceAnswer(question!.question, lookup[0])]
+            : eventAnswers.length
+              ? eventAnswers
+              : browse
+                ? browseAnswers(question!.question, browse, rows)
+                : await answer(
+                    question!.question,
+                    rows,
+                    apiKey,
+                    budget,
+                    signal,
+                    transport,
+                    previous?.evidence.values() ?? [],
+                    beforeCall,
+                    keywords,
+                  );
         if (res.destroyed) return;
         if (controller.signal.reason instanceof Failure) throw controller.signal.reason;
         if (signal.aborted) throw unavailable("timeout");
         if (previous && (sessions.get(key!) !== previous || previous.expires <= now())) throw denied("session");
+        if (comparison && new Set(results.map(({ row }) => row.item.issue)).size !== 2)
+          return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
         if (!results.length) return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
         const entry = previous ?? {
           caller: opaque(),
@@ -391,6 +407,7 @@ export function createPublicChat(
           filters,
           session,
           answers,
+          ...(results.some((result) => "generated" in result) && { assessment: "qualified" }),
           ...(!previous && { caller: entry.caller }),
         });
       } catch (error) {

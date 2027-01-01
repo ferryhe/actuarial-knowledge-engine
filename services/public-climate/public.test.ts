@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { Entry } from "../../adapters/climate/src/archive.ts";
 import { sha256 } from "../../adapters/climate/src/archive.ts";
-import { loadPublicArchive, record, requestedCountry, retrieve } from "./archive.ts";
+import { comparisonRows, loadPublicArchive, record, requestedCountry, retrieve } from "./archive.ts";
 import { dailyLimit, openBudget, reservation } from "./budget.ts";
 import { modelId } from "./model.ts";
 import { createPublicChat } from "./src.ts";
@@ -189,6 +189,303 @@ async function serverFor(
     },
   };
 }
+
+test("source lookups respect scope, missing links and ambiguous titles without spending a model call", async () => {
+  const title = "“Methane emissions readings”";
+  const missing = record({ ...readings.item, urls: [], date: undefined }, "catalog.json", readings.label);
+  const offline = async () => {
+    throw new Error("Unexpected provider request");
+  };
+  const host = await serverFor(offline, dailyLimit, { ...archive, records: [records[0], missing] }, offline);
+  try {
+    const question = "Who published " + title + "?";
+    assert.equal((await (await host.ask({ question })).json()).status, "clarification_required");
+    const filtered = await host.ask({ question, filters: { asOf: "2026-12-01" } });
+    assert.equal((await filtered.json()).status, "insufficient_evidence");
+    const result = await (await host.ask({ question, filters: { edition: second } })).json();
+    assert.match(result.answers[0].text, /Larkspur Observatory/u);
+    for (const [follow, expected] of [
+      ["原文链接呢？", "没有原文链接"],
+      ["When was it published?", "No publication date"],
+    ]) {
+      const turn = await (await host.ask({ question: follow, session: result.session }, result.caller)).json();
+      assert.ok(turn.answers[0].text.includes(expected));
+    }
+    const unknown = await host.ask({ question: "Who published “Other news”?", session: result.session }, result.caller);
+    assert.equal((await unknown.json()).status, "insufficient_evidence");
+  } finally {
+    await host.close();
+  }
+});
+
+test("answer, summarize and compare with a separate original passage for each part", async () => {
+  const intents: string[] = [];
+  const host = await serverFor(async (_, init) => {
+    const body = JSON.parse(String(init?.body));
+    const { intent, sources } = JSON.parse(body.messages[0].content);
+    intents.push(intent);
+    if (intent === "comparison") {
+      assert.deepEqual(
+        sources.map((row: { edition: string }) => row.edition),
+        [first, second],
+      );
+      return replyText(
+        JSON.stringify({
+          parts: [
+            { id: 1, sentence: 1, text: "November measured 11 tonnes." },
+            { id: 2, sentence: 1, text: "December was higher at 12 tonnes." },
+          ],
+        }),
+      );
+    }
+    assert.equal(sources[0].edition, second);
+    const text = intent === "summary" ? "Methane emissions totaled 12 tonnes." : "观测站测得甲烷排放量为 12 吨。";
+    return replyText(JSON.stringify({ parts: [{ id: 1, sentence: 1, text }] }));
+  });
+  try {
+    const fact = await (
+      await host.ask({ question: "Larkspur methane 排放量是多少？", filters: { edition: second } })
+    ).json();
+    assert.equal(fact.assessment, "qualified");
+    assert.equal(fact.answers[0].text, "观测站测得甲烷排放量为 12 吨。");
+    const follow = await (
+      await host.ask({ question: "Who published it? Please give the source link.", session: fact.session }, fact.caller)
+    ).json();
+    assert.match(follow.answers[0].text, /Larkspur Observatory[\s\S]*https:\/\/example.org\/methane/u);
+    const summary = await (
+      await host.ask({ question: "Summarize methane emissions", filters: { edition: second } })
+    ).json();
+    assert.equal(summary.answers[0].text, "Methane emissions totaled 12 tonnes.");
+    const comparison = await (
+      await host.ask({ question: "Compare methane emissions in November and December." })
+    ).json();
+    assert.equal(comparison.assessment, "qualified");
+    assert.equal(comparison.answers.length, 2);
+    assert.match(comparison.answers[1].text, /higher at 12/u);
+    for (const [index, part] of comparison.answers.entries()) {
+      const proof = await (
+        await host.get("evidence/" + comparison.session + "/" + part.evidence, a, comparison.caller)
+      ).json();
+      assert.equal(proof.evidence.quote, records[index].item.text);
+      assert.equal(proof.evidence.reference.quoteSha256, sha256(records[index].item.text));
+      assert.equal(proof.evidence.reference.edition, records[index].item.issue);
+    }
+    assert.deepEqual(intents, ["fact", "summary", "comparison"]);
+  } finally {
+    await host.close();
+  }
+});
+
+test("discard unsupported numbers, model URLs and broken citations without showing a partial answer", async () => {
+  let next = { id: 2, sentence: 1, text: "The second figure is 99 tonnes." };
+  const host = await serverFor(async () =>
+    replyText(JSON.stringify({ parts: [{ id: 1, sentence: 1, text: "11 tonnes." }, next] })),
+  );
+  try {
+    const ask = async () =>
+      (await host.ask({ question: "Compare methane emissions in November and December." })).json();
+    assert.equal((await ask()).status, "insufficient_evidence");
+    next = { ...next, text: "Visit https://made-up.example/methane" };
+    assert.equal((await ask()).status, "insufficient_evidence");
+    next = { ...next, text: "12 tonnes.", sentence: 5 };
+    assert.equal((await ask()).status, "unavailable");
+  } finally {
+    await host.close();
+  }
+});
+
+test(
+  "WMO source and bilingual follow-ups use the pinned story, not the observation month",
+  { skip: !process.env.AKE_PUBLIC_ARCHIVE },
+  async () => {
+    const corpus = await loadPublicArchive(process.env.AKE_PUBLIC_ARCHIVE!);
+    const offline = async () => {
+      throw new Error("Unexpected provider request");
+    };
+    const host = await serverFor(offline, dailyLimit, corpus, offline);
+    try {
+      for (const question of [
+        "Which organization reported “Temperature records smashed in November”? Give the source link.",
+        "《Temperature records smashed in November》由哪个机构发布？请给出原文链接。",
+        "Which organization reported “November 2026 was 2.05 °C above the 1850–1900 November average”? Give the source link.",
+      ]) {
+        const turn = await (await host.ask({ question })).json();
+        assert.match(turn.answers[0].text, /World Meteorological Organization \(WMO\)/u);
+        assert.ok(turn.answers[0].text.includes("https://wmo.int/media/news/temperature-records-smashed-november"));
+        const proof = await (
+          await host.get("evidence/" + turn.session + "/" + turn.answers[0].evidence, a, turn.caller)
+        ).json();
+        assert.match(proof.evidence.quote, /November 2026 was 2\.05 °C/u);
+        assert.equal(proof.evidence.page, 26);
+        for (const question of ["什么时候发布的？", "What date did the WMO publish it?"]) {
+          const follow = await (await host.ask({ question, session: turn.session }, turn.caller)).json();
+          assert.match(follow.answers[0].text, /2026-12-11/u);
+        }
+        for (const question of ["原文链接是什么？", "请给出原文链接。"]) {
+          const link = await (await host.ask({ question, session: turn.session }, turn.caller)).json();
+          assert.ok(link.answers[0].text.includes(proof.evidence.approvedUrl));
+        }
+        const date = await (
+          await host.ask({ question: "When did the WMO publish “Temperature records smashed in November”?" })
+        ).json();
+        assert.match(date.answers[0].text, /2026-12-11/u);
+      }
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+test("link requests keep the factual answer and reject contradictory units or direction", async () => {
+  const quote = "The November temperature was +2.05 °C above the long-term average in the lower troposphere.";
+  const story = record(
+    {
+      ...readings.item,
+      title: "Temperature records smashed in November",
+      text: quote,
+      urls: ["https://example.org/weather"],
+    },
+    "catalog.json",
+    readings.label,
+  );
+  let text = "It was 2.05 °C above average.";
+  const host = await serverFor(
+    async (_, init) => {
+      const input = JSON.parse(JSON.parse(String(init?.body)).messages[0].content);
+      assert.equal(input.intent, "fact");
+      return replyText(JSON.stringify({ parts: [{ id: 1, sentence: 1, text }] }));
+    },
+    0,
+    { ...archive, records: [story] },
+  );
+  try {
+    const question =
+      "What was the temperature anomaly in “Temperature records smashed in November”? Give the source link.";
+    const ask = async () => (await host.ask({ question })).json();
+    const result = await ask();
+    assert.match(result.answers[0].text, /2\.05 °C above average[\s\S]*https:\/\/example.org\/weather/u);
+    for (text of [
+      "2.05 °F below average.",
+      "2.05 °F above average.",
+      "2.05 °C below average.",
+      "2.05 °C lower.",
+      "The lower troposphere was 2.05 °C below average.",
+      "The temperature was lower in November (2.05 °C).",
+    ])
+      assert.equal((await ask()).status, "insufficient_evidence");
+  } finally {
+    await host.close();
+  }
+});
+
+test("preserve temperature signs and direction without treating date separators as negatives", async () => {
+  const story = fixture(second, "u17", "The anomaly was −1.2 °C, below the 1850-1900 average.");
+  let text = "The anomaly was -1.2 °C relative to 1850–1900.";
+  const host = await serverFor(async () => replyText(JSON.stringify({ parts: [{ id: 1, sentence: 1, text }] })), 0, {
+    ...archive,
+    records: [story],
+  });
+  try {
+    const ask = async () => (await host.ask({ question: english })).json();
+    assert.equal((await ask()).status, "verified");
+    text = "The anomaly was -1.2 °C relative to 1850 -1900.";
+    assert.equal((await ask()).status, "verified");
+    for (text of ["1.2 °C.", "+1.2 °C.", "-1.2 °C higher."]) {
+      assert.equal((await ask()).status, "insufficient_evidence");
+    }
+  } finally {
+    await host.close();
+  }
+});
+
+test("a question about both publisher and measurements keeps the factual answer", async () => {
+  const host = await serverFor(async (_, init) => {
+    const { intent, sourceOnly, sources } = JSON.parse(JSON.parse(String(init?.body)).messages[0].content);
+    assert.equal(intent, "fact");
+    assert.equal(sourceOnly, false);
+    assert.equal(sources[0].publicationDate, day);
+    return replyText(JSON.stringify({ parts: [{ id: 1, sentence: 1, text: "Emissions were 12 tonnes." }] }));
+  });
+  try {
+    const question = "Who reported “Methane emissions readings”, and how much was measured? Give the link.";
+    const turn = await (await host.ask({ question, filters: { edition: second } })).json();
+    assert.match(turn.answers[0].text, /Larkspur Observatory[\s\S]*12 tonnes[\s\S]*https:\/\/example.org\/methane/u);
+    const mixed = await (
+      await host.ask({
+        question: "When did Larkspur publish “Methane emissions readings” and how much was measured?",
+        filters: { edition: second },
+      })
+    ).json();
+    assert.match(mixed.answers[0].text, /2026-12-16[\s\S]*12 tonnes/u);
+  } finally {
+    await host.close();
+  }
+});
+
+test(
+  "edition comparisons find relevant sections past the first three",
+  { skip: !process.env.AKE_PUBLIC_ARCHIVE },
+  async () => {
+    const { records } = await loadPublicArchive(process.env.AKE_PUBLIC_ARCHIVE!);
+    const matches = comparisonRows(
+      "Compare catastrophe bond pricing in Edition 5 and Edition 6a",
+      records,
+      { asOf: day, edition: null, dimensions: {}, recordKinds: [] },
+      false,
+    )!;
+    assert.deepEqual(
+      matches.filter((row) => row.item.title.startsWith("Catastrophe bond")).map((row) => row.item.ref),
+      ["s3", "s6"],
+    );
+  },
+);
+
+test("both named editions must be in scope and cited for an edition comparison", async () => {
+  const summaries = records.map(({ item, label }) =>
+    record({ ...item, kind: "summary", ref: "overview" }, "catalog.json", label),
+  );
+  let calls = 0;
+  let incomplete = false;
+  const host = await serverFor(
+    async (_, init) => {
+      const { sources } = JSON.parse(JSON.parse(String(init?.body)).messages[0].content);
+      assert.deepEqual(
+        sources.map((row: { edition: string }) => row.edition),
+        [first, second],
+      );
+      calls++;
+      const parts = [
+        { id: 1, sentence: 1, text: "November reported 11 tonnes." },
+        { id: 2, sentence: 1, text: "December was higher at 12 tonnes." },
+      ];
+      return replyText(JSON.stringify({ parts: incomplete ? parts.slice(0, 1) : parts }));
+    },
+    0,
+    { ...archive, records: [...records, ...summaries] },
+  );
+  try {
+    const question = "Compare the November and December editions";
+    for (const text of [
+      question,
+      "比较第 6a 期和第 7 期的要点",
+      "比较 11 月和 12 月两期要点",
+      "Compare Edition 2026-11-6a with Edition 2026-12-7",
+      "Compare editions 6a and 7",
+    ]) {
+      const turn = await (await host.ask({ question: text })).json();
+      assert.equal(turn.answers.length, 2);
+    }
+    assert.equal(
+      (await (await host.ask({ question, filters: { edition: first } })).json()).status,
+      "insufficient_evidence",
+    );
+    assert.equal(calls, 5);
+    incomplete = true;
+    assert.equal((await (await host.ask({ question })).json()).status, "insufficient_evidence");
+  } finally {
+    await host.close();
+  }
+});
 
 test("v1 readiness, approved CORS, same-session follow-up, source citation and version filters", async () => {
   let calls = 0;
