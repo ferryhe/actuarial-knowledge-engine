@@ -297,7 +297,9 @@ test("runtime worker process cannot inspect private proof or write to the mount"
   const code = fileURLToPath(new URL("../../../", import.meta.url));
   const allowCode = ["modules", "contracts", "adapters", "domains", "providers", "package.json", "tsconfig.json"]
     .map((path) => "--allow-fs-read=" + join(code, path));
-  await child(process.execPath, ["--permission", ...allowCode, "--allow-fs-read=" + demo.host.mountRoot, "--allow-fs-read=" + grant.path,
+  const allowNet = process.allowedNodeEnvironmentFlags.has("--allow-net") ? ["--allow-net"] : [];
+  await child(process.execPath, ["--permission", ...allowNet, ...allowCode,
+    "--allow-fs-read=" + demo.host.mountRoot, "--allow-fs-read=" + grant.path,
     "--input-type=module", "--eval", sdk, demo.host.mountRoot, grant.path, snapshotFile,
     join(v1.request.directory, "integrity", "runtime-files.jsonl")]);
 });
