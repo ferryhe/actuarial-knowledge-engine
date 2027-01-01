@@ -17,7 +17,8 @@ test("the standalone server can answer under read-only Node permissions", { time
   await prepareMounts(root);
   const pointer = join(root, "climate", "active.json");
   const before = await readFile(pointer, "utf8");
-  const child = spawn(process.execPath, ["--permission", "--allow-fs-read=" + project, "--allow-fs-read=" + root,
+  const allowNet = process.allowedNodeEnvironmentFlags.has("--allow-net") ? ["--allow-net"] : [];
+  const child = spawn(process.execPath, ["--permission", ...allowNet, "--allow-fs-read=" + project, "--allow-fs-read=" + root,
     "--input-type=module", "--eval", `
       import assert from "node:assert/strict";
       import { writeFile } from "node:fs/promises";

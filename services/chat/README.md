@@ -1,6 +1,6 @@
 # Site-bound chat API
 
-Node.js 24 runs this service directly from TypeScript. The [v1 API contract](openapi.v1.yaml) covers health, readiness, capabilities, questions, session-bound evidence and reset.
+Node.js 24 and 26 run this service directly from TypeScript. The [v1 API contract](openapi.v1.yaml) covers health, readiness, capabilities, questions, session-bound evidence and reset.
 
 ## Offline rehearsal
 
@@ -62,5 +62,7 @@ docker run --rm --read-only --network host \
 ```
 
 Keep the configured listener on loopback when a reverse proxy handles public TLS. The production handler uses read-only content and in-memory sessions and diagnostics. The offline #15 replay separately needs a private writable temporary directory for its synthetic projection. To exercise a read-only Node process with prebuilt synthetic mounts, set `AKE_CHAT_MOUNT_ROOT` to that mount directory and use `fixtures/offline.ts`. This chooses the read-only synthetic handler.
+
+To validate the same container setup on Node.js 26 before switching a deployment, use `node:26` and add `--allow-net` after `--permission`. Node.js 26 requires this flag for the HTTP listener and IPC lock. Keep the read-only mounts and file permission flags in place.
 
 From the repository root run `npm run verify -- services/chat`. This checks types, fixture isolation, HTTP acceptance tests and the standalone smoke. The live release, paid provider and deployment configuration require their own authorization and rehearsal.

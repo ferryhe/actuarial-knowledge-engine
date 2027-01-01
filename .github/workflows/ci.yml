@@ -5,24 +5,31 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   workspace:
     strategy:
       matrix:
         os: [windows-latest, ubuntu-latest]
+        node: ['24', '26']
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: pwsh
         working-directory: clean checkout with spaces
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: clean checkout with spaces
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: clean checkout with spaces/package-lock.json
       - run: npm ci
       - run: npm run check
       - run: npm test

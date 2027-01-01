@@ -1,6 +1,6 @@
 # Actuarial Knowledge Engine
 
-Use Node.js 24 and npm from the repository root.
+Use Node.js 26 LTS for development and npm from the repository root. Node.js 24 LTS remains supported. CI tests both versions on Windows and Ubuntu.
 
 ```sh
 npm ci
