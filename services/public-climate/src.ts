@@ -373,6 +373,7 @@ export function createPublicChat(
                     previous?.evidence.values() ?? [],
                     beforeCall,
                     keywords,
+                    Boolean(comparison),
                   );
         if (res.destroyed) return;
         if (controller.signal.reason instanceof Failure) throw controller.signal.reason;

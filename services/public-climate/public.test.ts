@@ -398,6 +398,79 @@ test("preserve temperature signs and direction without treating date separators 
   }
 });
 
+test("a computed gap is verified from the cited measurements, not from dates or other sentences", async () => {
+  const quote =
+    "November 2026 was 2.05 °C above the 1850–1900 November average according to Copernicus (C3S) and 1.8 °C according to NOAA.";
+  const story = fixture(second, "u17", quote + " Another study used 1.5 °C for a separate comparison.");
+  let text = "两组数据分别为 2.05°C 和 1.8°C，相差 0.25°C（2.05 − 1.8 = 0.25）。";
+  const host = await serverFor(async () => replyText(JSON.stringify({ parts: [{ id: 1, sentence: 1, text }] })), 0, {
+    ...archive,
+    records: [story],
+  });
+  try {
+    const ask = async () => (await host.ask({ question: english })).json();
+    const turn = await ask();
+    assert.equal(turn.status, "verified");
+    assert.match(turn.answers[0].text, /0\.25°C/u);
+    const { evidence } = await (
+      await host.get("evidence/" + turn.session + "/" + turn.answers[0].evidence, a, turn.caller)
+    ).json();
+    assert.equal(evidence.quote, quote);
+    assert.equal(evidence.reference.quoteSha256, sha256(quote));
+    text = "NOAA 的估计低于哥白尼，两者相差 0.25°C。";
+    assert.equal((await ask()).status, "verified");
+    text = "NOAA is 0.25°C lower than Copernicus.";
+    assert.equal((await ask()).status, "verified");
+    text = "The mean is 1.925 °C.";
+    assert.equal((await ask()).status, "verified");
+    text = "By 0.25 °C.";
+    const follow = await (await host.ask({ question: "By how much?", session: turn.session }, turn.caller)).json();
+    assert.equal(follow.status, "verified");
+    for (text of [
+      "NOAA 的估计高于哥白尼，两者相差 0.25°C。",
+      "NOAA is 0.25°C higher than Copernicus.",
+      "The mean is 0.25°C.",
+      "The gap is 0.25°C (2.05 − 1.8 = 0.26).",
+      "The gap is 0.25°C (1.8 − 2.05 = 0.25).",
+      "The gap is 0.25°C (2.05 + 1.8 = 0.25).",
+      "The gap was 0.26°C.",
+      "The gap was 0.25°F.",
+      "The gap was 0.55°C.",
+      "The gap was 50°C.",
+      "NOAA measured 0.25°C.",
+      "NOAA reported 0.25°C higher than the historical average.",
+    ]) {
+      assert.equal((await ask()).status, "insufficient_evidence", text);
+    }
+  } finally {
+    await host.close();
+  }
+});
+
+test("rates differ in percentage points, not percent; temperature scales cannot be mixed", async () => {
+  const quote = "The measured rates were 4.33% and 2.55% for the same period.";
+  const story = fixture(second, "u17", quote + " Measurements for the two sites were 2.05 °C and 1.8 °F.");
+  let text = "The difference is 1.78 percentage points.";
+  let sentence = 1;
+  const host = await serverFor(async () => replyText(JSON.stringify({ parts: [{ id: 1, sentence, text }] })), 0, {
+    ...archive,
+    records: [story],
+  });
+  try {
+    const ask = async () => (await host.ask({ question: english })).json();
+    assert.equal((await ask()).status, "verified");
+    text = "两者相差1.78个百分点。";
+    assert.equal((await ask()).status, "verified");
+    text = "The gap is 1.78%.";
+    assert.equal((await ask()).status, "insufficient_evidence");
+    sentence = 2;
+    text = "The difference is 0.25°C.";
+    assert.equal((await ask()).status, "insufficient_evidence");
+  } finally {
+    await host.close();
+  }
+});
+
 test("a question about both publisher and measurements keeps the factual answer", async () => {
   const host = await serverFor(async (_, init) => {
     const { intent, sourceOnly, sources } = JSON.parse(JSON.parse(String(init?.body)).messages[0].content);
@@ -440,12 +513,82 @@ test(
   },
 );
 
+test(
+  "the live bond comparison binds the relevant passages before generation",
+  { skip: !process.env.AKE_PUBLIC_ARCHIVE },
+  async () => {
+    const corpus = await loadPublicArchive(process.env.AKE_PUBLIC_ARCHIVE!);
+    let firstFinding =
+      "Edition 5 reports pricing below guidance, with Class 5 at 1.40× above the 1.20× working tranches.";
+    let calls = 0;
+    const host = await serverFor(
+      async (_, init) => {
+        const body = JSON.parse(String(init?.body));
+        const { sources } = JSON.parse(body.messages[0].content);
+        calls++;
+        assert.deepEqual(
+          sources.map((row: { edition: string }) => row.edition),
+          ["2026-10-5", "2026-11-6a"],
+        );
+        assert.equal(sources[0].sentences.length, 1);
+        assert.equal(sources[1].sentences.length, 1);
+        assert.match(sources[0].sentences[0].text, /350m.*1\.20×/su);
+        assert.match(sources[1].sentences[0].text, /4\.33%.*1\.70×/su);
+        if (calls === 2)
+          return replyText(
+            JSON.stringify({
+              parts: [
+                { text: "Market spreads reached their lowest level in years as the average expected loss rose." },
+                { text: "USAA priced below guidance across all tranches." },
+              ],
+            }),
+          );
+        return replyText(
+          JSON.stringify({
+            parts: [
+              { id: 1, text: firstFinding },
+              { id: 2, text: "By contrast the market spread reached 4.33%, a multiple of 1.70×." },
+            ],
+          }),
+        );
+      },
+      0,
+      corpus,
+    );
+    try {
+      const question = "Compare catastrophe bond pricing in Edition 5 and Edition 6a.";
+      const turn = await (await host.ask({ question })).json();
+      assert.equal(turn.status, "verified");
+      assert.equal(turn.answers.length, 2);
+      assert.equal(calls, 1);
+      for (const [i, part] of turn.answers.entries()) {
+        const proof = await (await host.get("evidence/" + turn.session + "/" + part.evidence, a, turn.caller)).json();
+        const { reference, quote } = proof.evidence;
+        const row = corpus.records.find((r) => r.evidence.reference.sourceId === reference.sourceId)!;
+        assert.equal(row.item.ref, ["s3", "s6"][i]);
+        assert.equal(Buffer.from(row.item.text).subarray(reference.start, reference.end).toString(), quote);
+        assert.equal(reference.quoteSha256, sha256(quote));
+        assert.equal(part.text.split(row.label).length, 2);
+      }
+      assert.equal((await (await host.ask({ question })).json()).status, "insufficient_evidence");
+      for (firstFinding of [
+        "The deal priced above guidance even though the 1.20× working tranches were below the Class 5 multiple of 1.40×.",
+        "The deal priced below guidance with a 1.40× multiple, below the 1.20× working tranches.",
+      ])
+        assert.equal((await (await host.ask({ question })).json()).status, "insufficient_evidence");
+    } finally {
+      await host.close();
+    }
+  },
+);
+
 test("both named editions must be in scope and cited for an edition comparison", async () => {
   const summaries = records.map(({ item, label }) =>
     record({ ...item, kind: "summary", ref: "overview" }, "catalog.json", label),
   );
   let calls = 0;
   let incomplete = false;
+  let swapped = false;
   const host = await serverFor(
     async (_, init) => {
       const { sources } = JSON.parse(JSON.parse(String(init?.body)).messages[0].content);
@@ -458,6 +601,7 @@ test("both named editions must be in scope and cited for an edition comparison",
         { id: 1, sentence: 1, text: "November reported 11 tonnes." },
         { id: 2, sentence: 1, text: "December was higher at 12 tonnes." },
       ];
+      if (swapped) parts.reverse();
       return replyText(JSON.stringify({ parts: incomplete ? parts.slice(0, 1) : parts }));
     },
     0,
@@ -481,6 +625,9 @@ test("both named editions must be in scope and cited for an edition comparison",
     );
     assert.equal(calls, 5);
     incomplete = true;
+    assert.equal((await (await host.ask({ question })).json()).status, "insufficient_evidence");
+    incomplete = false;
+    swapped = true;
     assert.equal((await (await host.ask({ question })).json()).status, "insufficient_evidence");
   } finally {
     await host.close();
