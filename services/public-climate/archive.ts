@@ -392,13 +392,14 @@ export function comparisonRows(
   );
   const score = (row: Record) =>
     topic.reduce((total, term) => total + Number(row.terms.has(term)) + Number(row.titleTerms.has(term)), 0);
-  const pair = sides.map((side) =>
-    browseRecords(side + " " + years, { kind: "summary" }, records, filters, explicitCutoff)
-      .sort((a, b) => score(b) - score(a))
-      .slice(0, 3),
+  const pair = sides.map(
+    (side) =>
+      browseRecords(side + " " + years, { kind: "summary" }, records, filters, explicitCutoff).sort(
+        (a, b) => score(b) - score(a),
+      )[0],
   );
-  if (!pair[0].length || !pair[1].length || pair[0][0].item.issue === pair[1][0].item.issue) return [];
-  return pair.flat();
+  if (!pair[0] || !pair[1] || pair[0].item.issue === pair[1].item.issue) return [];
+  return pair;
 }
 
 const namedIssuers = [
