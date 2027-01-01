@@ -335,11 +335,16 @@ function supportedFigures(text: string, evidence: string) {
       .replace(/摄氏度|℃/gu, "°C")
       .replace(/华氏度|℉/gu, "°F")
       .replace(/\s+(?=°|%)/gu, "")
-      .match(/\d+(?:\.\d+)?(?:°[CF]|%)?/gu) ?? [];
+      .replace(/−/gu, "-")
+      .replace(/(\b\d{4})\s*-\s*(?=\d{4}\b)/gu, "$1–")
+      // A hyphen between digits separates dates or ranges. A leading plus is optional.
+      .match(/(?:(?<!\d)-)?\d+(?:\.\d+)?(?:°[CF]|%)?/gu) ?? [];
   const original = figures(evidence);
   if (figures(text).some((number) => !original.includes(number))) return false;
-  const above = /\b(?:above|higher than)\b|高于|高出/iu;
-  const below = /\b(?:below|lower than)\b|低于|低了/iu;
+  const above =
+    /\b(?:above|higher(?=\s+(?:than|by)\b|\s*(?:[.,;!?]|$)))\b|(?:\d\s*°[CF]|\b(?:was|were|is|are))\s+higher\b|高于|高出/iu;
+  const below =
+    /\b(?:below|lower(?=\s+(?:than|by)\b|\s*(?:[.,;!?]|$)))\b|(?:\d\s*°[CF]|\b(?:was|were|is|are))\s+lower\b|低于|低了/iu;
   return (
     !(above.test(evidence) && !below.test(evidence) && below.test(text)) &&
     !(below.test(evidence) && !above.test(evidence) && above.test(text))

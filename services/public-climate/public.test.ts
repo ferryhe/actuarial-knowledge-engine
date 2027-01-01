@@ -337,7 +337,7 @@ test(
 );
 
 test("link requests keep the factual answer and reject contradictory units or direction", async () => {
-  const quote = "The November temperature was 2.05 °C above the long-term average.";
+  const quote = "The November temperature was +2.05 °C above the long-term average in the lower troposphere.";
   const story = record(
     {
       ...readings.item,
@@ -364,8 +364,35 @@ test("link requests keep the factual answer and reject contradictory units or di
     const ask = async () => (await host.ask({ question })).json();
     const result = await ask();
     assert.match(result.answers[0].text, /2\.05 °C above average[\s\S]*https:\/\/example.org\/weather/u);
-    for (text of ["2.05 °F below average.", "2.05 °F above average.", "2.05 °C below average."])
+    for (text of [
+      "2.05 °F below average.",
+      "2.05 °F above average.",
+      "2.05 °C below average.",
+      "2.05 °C lower.",
+      "The lower troposphere was 2.05 °C below average.",
+      "The temperature was lower in November (2.05 °C).",
+    ])
       assert.equal((await ask()).status, "insufficient_evidence");
+  } finally {
+    await host.close();
+  }
+});
+
+test("preserve temperature signs and direction without treating date separators as negatives", async () => {
+  const story = fixture(second, "u17", "The anomaly was −1.2 °C, below the 1850-1900 average.");
+  let text = "The anomaly was -1.2 °C relative to 1850–1900.";
+  const host = await serverFor(async () => replyText(JSON.stringify({ parts: [{ id: 1, sentence: 1, text }] })), 0, {
+    ...archive,
+    records: [story],
+  });
+  try {
+    const ask = async () => (await host.ask({ question: english })).json();
+    assert.equal((await ask()).status, "verified");
+    text = "The anomaly was -1.2 °C relative to 1850 -1900.";
+    assert.equal((await ask()).status, "verified");
+    for (text of ["1.2 °C.", "+1.2 °C.", "-1.2 °C higher."]) {
+      assert.equal((await ask()).status, "insufficient_evidence");
+    }
   } finally {
     await host.close();
   }
