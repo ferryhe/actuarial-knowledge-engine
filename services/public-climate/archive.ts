@@ -237,6 +237,90 @@ const summaryRequest =
 const publicationRequest =
   /\b(?:edition|issue|monthly report|executive summary)\b|这期|那期|月刊|期刊|第\s*\d+\s*[a-z]?\s*期|执行摘要/u;
 
+export const asksForLink = /\b(?:links?|urls?|source page)\b|链接|网址|原文地址/iu;
+export const asksForPublisher =
+  /\b(?:who (?:published|reported|released|issued|wrote)|(?:which|what) (?:organi[sz]ation|agency|publisher|institution)|publisher|source of)\b|哪[个家一]*机构|谁(?:发布|报道|撰写)|发布方|来源机构/iu;
+export const publicationDate =
+  /\b(?:publication date|release date|date of publication|(?:when|what date) .*?(?:publish(?:ed)?|released?|issued?))\b|发布(?:日期|时间)|何时发布|什么时候发布|哪天发布/iu;
+
+export function questionIntent(input: string) {
+  const question = input.replace(/[“"《][^”"》]+[”"》]/gu, " ");
+  if (/\b(?:compare|comparison|contrast|versus|vs|differences?)\b|对比|比较|区别|差异|异同/iu.test(question))
+    return "comparison";
+  if (summaryRequest.test(question)) return "summary";
+  if (
+    /\b(?:what did|and what (?!date|time|link|source)|how much|how many|why|explain)\b|解释|为何|为什么|多少|什么内容/iu.test(
+      question,
+    )
+  )
+    return "fact";
+  if (asksForPublisher.test(question)) return "publisher";
+  if (publicationDate.test(question)) return "date";
+  if (asksForLink.test(question)) return "link";
+  if (/\b(?:when|date)\b|何时|什么时候|哪天|日期/iu.test(question)) return "date";
+  return "fact";
+}
+
+function sourceRequest(question: string) {
+  const intent = questionIntent(question);
+  return intent === "publisher" || intent === "link" || (intent === "date" && publicationDate.test(question));
+}
+
+export function quotedSubject(question: string) {
+  return question
+    .match(/[“"《]([^”"》]+)[”"》]/u)?.[1]
+    .trim()
+    .toLowerCase();
+}
+
+export function sourceRows(
+  question: string,
+  records: readonly Record[],
+  filters: FilterRows,
+  prior: readonly Record[],
+  explicitCutoff: boolean,
+) {
+  if (!sourceRequest(question)) return;
+  const title = quotedSubject(question);
+  const normalized = question.toLowerCase();
+  const matches = records.filter(({ item }) =>
+    title
+      ? item.title.toLowerCase() === title
+      : item.title.length >= 8 && normalized.includes(item.title.toLowerCase()),
+  );
+  if (matches.length) return scopedRecords(matches, filters, explicitCutoff);
+  if (title)
+    return scopedRecords(records, filters, explicitCutoff).filter(({ item }) =>
+      item.text.toLowerCase().includes(title),
+    );
+  const referenced = [...new Set(prior)].filter((row) => sourceOnly(question, row));
+  if (referenced.length || sourceOnly(question)) return referenced;
+}
+
+// A shortcut must not swallow a second question about the content of a story.
+export function sourceOnly(question: string, row?: Record) {
+  if (!sourceRequest(question)) return false;
+  const remainder = row
+    ? question
+        .toLowerCase()
+        .replace(quotedSubject(question) || row.item.title.toLowerCase(), "")
+        .replace(row.item.host.toLowerCase(), "")
+        .replace(row.item.source.toLowerCase(), "")
+    : question;
+  const subject = remainder.replace(
+    /请问|请|给我|给出|提供|这篇|这个|它|由|原文|哪个|哪家|谁|机构|来源|发布|报道|日期|时间|什么时候|什么|何时|哪天|链接|网址|的|呢|是|和|吗|可以|一下/gu,
+    "",
+  );
+  return (
+    !/\p{Script=Han}/u.test(subject) &&
+    questionTerms(subject).every((term) =>
+      /^(?:article|original|organi[sz]ation|agency|publisher|issued|released|publish|release|date|source|link|url|give|provide|show|send|share|story)$/u.test(
+        term,
+      ),
+    )
+  );
+}
+
 const englishMonthYear = new RegExp("\\b(" + [...monthWords.keys()].join("|") + ")\\.?\\s+(20\\d{2})\\b", "giu");
 const chineseMonths = "一 二 三 四 五 六 七 八 九 十 十一 十二".split(" ");
 const chineseMonthYear = /(?<!\d)(20\d{2})\s*年\s*(0?[1-9]|1[0-2]|十[一二]?|[一二三四五六七八九])\s*月/gu;
@@ -280,6 +364,41 @@ function summaryEditions(question: string, terms: string[], selected: string | n
       (!monthsNamed.length || Number(edition.slice(5, 7)) === monthsNamed[0]) &&
       (!years.length || edition.startsWith(years[0] + "-")),
   );
+}
+
+export function comparisonRows(
+  question: string,
+  records: readonly Record[],
+  filters: FilterRows,
+  explicitCutoff: boolean,
+) {
+  if (questionIntent(question) !== "comparison") return;
+  const ids = question.match(/\b20\d{2}-\d{2}-(?:monthly|\d+[a-z]?)\b/giu) ?? [];
+  if (!ids.length && !/\b(?:editions?|issues?)\b|期|月刊/iu.test(question)) return;
+  const terms = questionTerms(
+    question.replace(/(?<!\d)(0?[1-9]|1[0-2])\s*月/gu, (_, month) => " " + months[Number(month) - 1] + " "),
+  );
+  const byNumber = [...question.matchAll(/(?:\b(?:edition|issue)\s+|第\s*)(\d+[a-z]?)\s*期?/giu)].map(
+    ([, number]) => "edition " + number,
+  );
+  const numberedPair = question.match(/\b(?:editions?|issues?)\s+(\d+[a-z]?)\s+(?:and|vs\.?|with)\s+(\d+[a-z]?)\b/iu);
+  const numbers = numberedPair ? numberedPair.slice(1).map((number) => "edition " + number) : byNumber;
+  const sides = ids.length ? ids : numbers.length === 2 ? numbers : terms.filter((term) => months.includes(term));
+  if (sides.length !== 2) return;
+  const years = terms.filter((term) => /^20\d{2}$/u.test(term)).join(" ");
+  const topic = terms.filter(
+    (term) =>
+      !months.includes(term) && !/^\d/u.test(term) && !["edition", "issue", "compare", "comparison"].includes(term),
+  );
+  const score = (row: Record) =>
+    topic.reduce((total, term) => total + Number(row.terms.has(term)) + Number(row.titleTerms.has(term)), 0);
+  const pair = sides.map((side) =>
+    browseRecords(side + " " + years, { kind: "summary" }, records, filters, explicitCutoff)
+      .sort((a, b) => score(b) - score(a))
+      .slice(0, 3),
+  );
+  if (!pair[0].length || !pair[1].length || pair[0][0].item.issue === pair[1][0].item.issue) return [];
+  return pair.flat();
 }
 
 const namedIssuers = [
@@ -567,6 +686,7 @@ export function browseIntent(question: string, records: readonly Record[]): Brow
     /最近|近期|最新|有什么|有哪些|什么|是否|有没有|想了解|气候变化|气候|新闻|动态|进展|消息|更新|近况|请问|请|关于|来自|发生|报道|的|在|呢|吗/gu,
     "",
   );
+  if (questionIntent(question) === "comparison") return;
   if (overview.test(question)) return topicalOverview(question) ? undefined : { kind: "summary" };
   const summarySubject = unknownHan.replace(
     /\d{4}\s*年\s*\d{1,2}\s*月|[一二三四五六七八九十]+月|这期|那期|本期|月刊|期刊|摘要|总结|概述|要点|主要内容/gu,
