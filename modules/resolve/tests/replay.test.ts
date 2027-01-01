@@ -12,53 +12,111 @@ import type { ExtractRequest } from "../../extract/src/index.ts";
 import { resolve } from "../src/index.ts";
 import type { ResolveRequest } from "../src/index.ts";
 
-type Example = { title: string; text: string; missing: string; prompt: string; subject: string;
-  fact?: { key: string; value: string; role: string; status: string; quote?: string; dimensions?: Record<string, string> }; period?: boolean;
-  earlier?: { text: string; value: string }; beforeCorrection?: true; grouped?: true; olderOnly?: "candidate" | "original";
-  publisher?: string; entities?: { id: string; name: string; aliases: string[] }[]; originText?: string;
-  targetDetails?: Record<string, string>; maxCandidateHints?: number };
+type Example = {
+  title: string;
+  text: string;
+  missing: string;
+  prompt: string;
+  subject: string;
+  fact?: {
+    key: string;
+    value: string;
+    role: string;
+    status: string;
+    quote?: string;
+    dimensions?: Record<string, string>;
+  };
+  period?: boolean;
+  earlier?: { text: string; value: string };
+  beforeCorrection?: true;
+  grouped?: true;
+  olderOnly?: "candidate" | "original";
+  publisher?: string;
+  entities?: { id: string; name: string; aliases: string[] }[];
+  originText?: string;
+  targetDetails?: Record<string, string>;
+  maxCandidateHints?: number;
+};
 const published = "Published 2026-11-10. ";
 const recordedDate = "2026-11-10";
 const earlierDate = "2026-10-10";
-const rows = async (path: string) => (await readFile(path, "utf8")).trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
+const rows = async (path: string) =>
+  (await readFile(path, "utf8"))
+    .trim()
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
 
 async function approvedReplay(t: TestContext, example: Example) {
   const base = await mkdtemp(join(tmpdir(), "resolve replay "));
   t.after(() => rm(base, { recursive: true, force: true }));
   const scope: Scope = {
-    kbId: "climate", inputRevision: "resolver-replay", inputRoot: contentDigest("approved resolver replay"),
+    kbId: "climate",
+    inputRevision: "resolver-replay",
+    inputRoot: contentDigest("approved resolver replay"),
     cutoff: example.beforeCorrection ? { kind: "history", through: "2026-10-31" } : { kind: "edition", ref: "demo" },
-    asOf: "2026-12-31", visibility: ["public"],
-    tools: ["read-evidence"], outbound: [],
+    asOf: "2026-12-31",
+    visibility: ["public"],
+    tools: ["read-evidence"],
+    outbound: [],
   };
   const { kbId, inputRevision } = scope;
-  const origin = example.originText ?? example.subject +
-    (example.period ? " exposure for the 2026 program is missing its denominator." : " had a pending question.");
-  const examples = [["question", "Pending question", origin], ["method", example.title, example.text]];
+  const origin =
+    example.originText ??
+    example.subject +
+      (example.period ? " exposure for the 2026 program is missing its denominator." : " had a pending question.");
+  const examples = [
+    ["question", "Pending question", origin],
+    ["method", example.title, example.text],
+  ];
   if (example.earlier) examples.push(["earlier", example.title + " (earlier)", example.earlier.text]);
   const sources = examples.map(([key, title, text]) => {
     const nativeKey = "extract/demo/" + key;
     const revision = contentDigest([key, title, text]);
     const source: Omit<Source, "digest"> = {
-      kbId, inputRevision, edition: "demo", id: recordId(kbId, nativeKey, revision), nativeKey, revision,
-      date: { status: "known", role: "source", precision: "month",
-        value: key === "earlier" || (key === "question" && example.beforeCorrection) ? "2026-10" : "2026-11" },
-      publication: "published", access: "public", qualifiers: [],
-      ...(key === "method" && example.publisher ?
-        { extensions: { "io.github.ferryhe.climate": { source: example.publisher } } } : {}),
+      kbId,
+      inputRevision,
+      edition: "demo",
+      id: recordId(kbId, nativeKey, revision),
+      nativeKey,
+      revision,
+      date: {
+        status: "known",
+        role: "source",
+        precision: "month",
+        value: key === "earlier" || (key === "question" && example.beforeCorrection) ? "2026-10" : "2026-11",
+      },
+      publication: "published",
+      access: "public",
+      qualifiers: [],
+      ...(key === "method" && example.publisher
+        ? { extensions: { "io.github.ferryhe.climate": { source: example.publisher } } }
+        : {}),
       fields: { title: { text: title, access: "public" }, text: { text, access: "public" } },
     };
     return { ...source, digest: contentDigest(source) };
   });
-  const [questionSource, method, earlier] = sources;
+  const [questionSource, , earlier] = sources;
   const candidates = example.beforeCorrection || example.olderOnly ? [earlier] : sources.slice(1);
   const candidateHints = candidates.slice(0, example.maxCandidateHints ?? candidates.length);
   const records = sources.map(({ nativeKey: sourceKey, revision, date, publication, access, id, qualifiers }) => {
     const nativeKey = sourceKey.slice("extract/".length);
-    const extensions = example.grouped && id !== questionSource.id
-      ? { "io.github.ferryhe.climate": { entry: { kind: "events" } } } : undefined;
-    return { kbId, id: recordId(kbId, nativeKey, revision), nativeKey, revision, sourceIds: [id], date, publication, access, qualifiers,
-      ...(extensions ? { extensions } : {}) };
+    const extensions =
+      example.grouped && id !== questionSource.id
+        ? { "io.github.ferryhe.climate": { entry: { kind: "events" } } }
+        : undefined;
+    return {
+      kbId,
+      id: recordId(kbId, nativeKey, revision),
+      nativeKey,
+      revision,
+      sourceIds: [id],
+      date,
+      publication,
+      access,
+      qualifiers,
+      ...(extensions ? { extensions } : {}),
+    };
   });
   async function pin(path: string, text: string) {
     await writeFile(join(base, path), text);
@@ -67,23 +125,52 @@ async function approvedReplay(t: TestContext, example: Example) {
   const recordsPin = await pin("records.jsonl", records.map(canonical).join(""));
   const sourcesPin = await pin("sources.jsonl", sources.map(canonical).join(""));
   const schema = await pin("schema.md", "Climate extraction and precise evidence.\n");
-  const groups = example.grouped ? await pin("groups.jsonl", canonical({
-    groupIndex: 0, recordIds: [records[2].id, records[1].id], latestRecordId: records[1].id,
-  })) : undefined;
-  const r = { version: 1, kbId, inputRevision, inputs: { "catalog.json": { sha256: scope.inputRoot } },
-    counts: { updates: groups ? 1 : records.length, summaries: 0, eventVersions: groups ? 2 : 0, sourceProfiles: 0,
-      ...(groups ? { eventGroups: 1 } : {}) },
-    outputs: { "records.jsonl": recordsPin.sha256, "sources.jsonl": sourcesPin.sha256,
-      ...(groups ? { "event-groups.jsonl": groups.sha256 } : {}) },
+  const groups = example.grouped
+    ? await pin(
+        "groups.jsonl",
+        canonical({
+          groupIndex: 0,
+          recordIds: [records[2].id, records[1].id],
+          latestRecordId: records[1].id,
+        }),
+      )
+    : undefined;
+  const r = {
+    version: 1,
+    kbId,
+    inputRevision,
+    inputs: { "catalog.json": { sha256: scope.inputRoot } },
+    counts: {
+      updates: groups ? 1 : records.length,
+      summaries: 0,
+      eventVersions: groups ? 2 : 0,
+      sourceProfiles: 0,
+      ...(groups ? { eventGroups: 1 } : {}),
+    },
+    outputs: {
+      "records.jsonl": recordsPin.sha256,
+      "sources.jsonl": sourcesPin.sha256,
+      ...(groups ? { "event-groups.jsonl": groups.sha256 } : {}),
+    },
   };
   const reconciliation = await pin("reconciliation.json", canonical({ ...r, contentDigest: contentDigest(r) }));
   const replayPin = (replay: unknown) => pin("replay.json", canonical(replay));
   const extraction: ExtractRequest = {
-    version: 1, schema, records: recordsPin, sources: sourcesPin, reconciliation, scope, trustedScope: scope,
+    version: 1,
+    schema,
+    records: recordsPin,
+    sources: sourcesPin,
+    reconciliation,
+    scope,
+    trustedScope: scope,
     limits: { maxPartBytes: 512, maxBatchBytes: 1024 },
     provider: {
-      model: "claude-sonnet-4-6", budget: { maxTotalTokens: 2000, maxOutputTokens: 500, timeoutMs: 3000, maxCostNanoUsd: 0 },
-      metering: { inputTokenCeiling: 1500, nanoUsdPerToken: { input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 } },
+      model: "claude-sonnet-4-6",
+      budget: { maxTotalTokens: 2000, maxOutputTokens: 500, timeoutMs: 3000, maxCostNanoUsd: 0 },
+      metering: {
+        inputTokenCeiling: 1500,
+        nanoUsdPerToken: { input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 },
+      },
       replay: await replayPin({}),
     },
   };
@@ -91,8 +178,12 @@ async function approvedReplay(t: TestContext, example: Example) {
   const inventory = join(base, "inventory");
   await extract(extraction, inventory, base);
   type Recording = { requestDigest: string; response: Json };
-  const replay = Object.fromEntries<Recording>((await rows(join(inventory, "read-receipts.jsonl"))).map((entry) =>
-    [entry.batchId, { requestDigest: "0".repeat(64), response: null }]));
+  const replay = Object.fromEntries<Recording>(
+    (await rows(join(inventory, "read-receipts.jsonl"))).map((entry) => [
+      entry.batchId,
+      { requestDigest: "0".repeat(64), response: null },
+    ]),
+  );
   extraction.provider.replay = await replayPin(replay);
   await extract(extraction, join(base, "calibration"), base, async (input, options) => {
     const result = await invokeClaude(input, options);
@@ -112,51 +203,130 @@ async function approvedReplay(t: TestContext, example: Example) {
     const value = source.id === earlier?.id ? example.earlier?.value : example.fact?.value;
     const fact = source.id !== questionSource.id && example.fact;
     const asOf = source.id === earlier?.id ? earlierDate : recordedDate;
-    const facts = source.id === questionSource.id && example.targetDetails ? [{
-      kind: "metric", role: "rainfall-metric", status: "unknown", evidence: [cited(origin)],
-      asOf: { role: "source", precision: "unknown", value: "", evidence: [] },
-      details: Object.entries(example.targetDetails).map(([key, value]) => ({ key, value })),
-    }] : fact && value ? [{ kind: "claim", role: fact.role, status: fact.status,
-      evidence: [cited(fact.quote ?? source.fields.text.text.slice(published.length))],
-      asOf: { role: "published", precision: "day", value: asOf, evidence: [cited(asOf)] },
-      details: [{ key: fact.key, value }, ...Object.entries(fact.dimensions ?? {}).map(([key, value]) => ({ key, value }))] }] : [];
-    const questions = source.id === questionSource.id ? [{ missing: example.missing, prompt: example.prompt,
-      priorityReason: "Useful for comparison.", candidateSourceIds: example.olderOnly === "original" ? [] : candidateHints.map(({ id }) => id),
-      targetFactIndices: example.targetDetails ? [0] : [], evidence: [cited(origin)] }] : [];
-    const output = { reads: partOrder.map(({ field, id }: { field: string; id: string }) =>
-      ({ partId: id, tail: Array.from(fields[field].text).slice(-16).join("") })),
-      facts, questions, emptyReason: facts.length || questions.length ? "" : "No extracted proposals.",
+    const facts =
+      source.id === questionSource.id && example.targetDetails
+        ? [
+            {
+              kind: "metric",
+              role: "rainfall-metric",
+              status: "unknown",
+              evidence: [cited(origin)],
+              asOf: { role: "source", precision: "unknown", value: "", evidence: [] },
+              details: Object.entries(example.targetDetails).map(([key, value]) => ({ key, value })),
+            },
+          ]
+        : fact && value
+          ? [
+              {
+                kind: "claim",
+                role: fact.role,
+                status: fact.status,
+                evidence: [cited(fact.quote ?? source.fields.text.text.slice(published.length))],
+                asOf: { role: "published", precision: "day", value: asOf, evidence: [cited(asOf)] },
+                details: [
+                  { key: fact.key, value },
+                  ...Object.entries(fact.dimensions ?? {}).map(([key, value]) => ({ key, value })),
+                ],
+              },
+            ]
+          : [];
+    const questions =
+      source.id === questionSource.id
+        ? [
+            {
+              missing: example.missing,
+              prompt: example.prompt,
+              priorityReason: "Useful for comparison.",
+              candidateSourceIds: example.olderOnly === "original" ? [] : candidateHints.map(({ id }) => id),
+              targetFactIndices: example.targetDetails ? [0] : [],
+              evidence: [cited(origin)],
+            },
+          ]
+        : [];
+    const output = {
+      reads: partOrder.map(({ field, id }: { field: string; id: string }) => ({
+        partId: id,
+        tail: Array.from(fields[field].text).slice(-16).join(""),
+      })),
+      facts,
+      questions,
+      emptyReason: facts.length || questions.length ? "" : "No extracted proposals.",
     };
-    replay[batchId] = { requestDigest: result.receipt.requestDigest, response: {
-      content: [{ type: "text", text: JSON.stringify(output) }], model: input.model, type: "message",
-      role: "assistant", stop_reason: "end_turn", usage: { input_tokens: 100, output_tokens: 100 },
-    } };
+    replay[batchId] = {
+      requestDigest: result.receipt.requestDigest,
+      response: {
+        content: [{ type: "text", text: JSON.stringify(output) }],
+        model: input.model,
+        type: "message",
+        role: "assistant",
+        stop_reason: "end_turn",
+        usage: { input_tokens: 100, output_tokens: 100 },
+      },
+    };
     return result;
   });
   extraction.provider.replay = await replayPin(replay);
   const result = await extract(extraction, join(base, "extract"), base);
   assert.equal(result.status, "ok");
   const [question] = await rows(join(base, "extract/open-questions.jsonl"));
-  async function request(fields: string[], maxSpend: number,
-    missing?: string | { kind: "field"; name: string }, correction = false): Promise<ResolveRequest> {
+  async function request(
+    fields: string[],
+    maxSpend: number,
+    missing?: string | { kind: "field"; name: string },
+    correction = false,
+  ): Promise<ResolveRequest> {
     const check = typeof missing === "string" ? { kind: "document", name: missing } : missing;
-    const anchors = await pin("anchors.json", canonical({ version: 1, kbId, inputRevision, scopeDigest: scopeDigest(scope),
-      entities: example.entities ?? [], replacements: correction ? [{ kbId, newer: records[1].id, older: records[2].id }] : [],
-      lookups: [{ questionId: question.id, subject: example.subject,
-        originals: fields.length ? (check ? [questionSource, ...candidates] : candidates).map((source) => ({ sourceId: source.id, fields })) : [],
-        ...(check ? { missing: check } : {}) }],
-    }));
-    return { version: 1, scope, trustedScope: scope, extract: { directory: "extract", contentDigest: result.contentDigest },
-      approval: { schema, records: recordsPin, sources: sourcesPin, reconciliation, anchors, ...(groups ? { groups } : {}) }, limits: { maxQuestions: 1, maxSpend } };
+    const anchors = await pin(
+      "anchors.json",
+      canonical({
+        version: 1,
+        kbId,
+        inputRevision,
+        scopeDigest: scopeDigest(scope),
+        entities: example.entities ?? [],
+        replacements: correction ? [{ kbId, newer: records[1].id, older: records[2].id }] : [],
+        lookups: [
+          {
+            questionId: question.id,
+            subject: example.subject,
+            originals: fields.length
+              ? (check ? [questionSource, ...candidates] : candidates).map((source) => ({
+                  sourceId: source.id,
+                  fields,
+                }))
+              : [],
+            ...(check ? { missing: check } : {}),
+          },
+        ],
+      }),
+    );
+    return {
+      version: 1,
+      scope,
+      trustedScope: scope,
+      extract: { directory: "extract", contentDigest: result.contentDigest },
+      approval: {
+        schema,
+        records: recordsPin,
+        sources: sourcesPin,
+        reconciliation,
+        anchors,
+        ...(groups ? { groups } : {}),
+      },
+      limits: { maxQuestions: 1, maxSpend },
+    };
   }
   return { base, request, question };
 }
 
 test("a draft candidate needing a newly read title follows original approval, spend and completion", async (t) => {
   const { base, request, question } = await approvedReplay(t, {
-    title: "Port A 2026 program survey methods", subject: "Port A",
+    title: "Port A 2026 program survey methods",
+    subject: "Port A",
     text: published + "The Port A exposure methods specify 137 surveyed staff per observation.",
-    missing: "denominator", prompt: "What exposure denominator did Port A use in the 2026 program?", period: true,
+    missing: "denominator",
+    prompt: "What exposure denominator did Port A use in the 2026 program?",
+    period: true,
     fact: { key: "denominator", value: "137 surveyed staff", role: "measurement-method", status: "unknown" },
   });
   const upstream = await rows(join(base, "extract/evidence.jsonl"));
@@ -178,15 +348,19 @@ test("a draft candidate needing a newly read title follows original approval, sp
     const [disposition] = await rows(join(out, "resolutions.jsonl"));
     assert.equal(disposition.id, question.id);
     assert.equal(disposition.reason, expected);
-    assert.deepEqual(disposition.trace.map((step: { phase: string }) => step.phase),
-      ["draft", "draft", ...reads.map(() => "original")]);
+    assert.deepEqual(
+      disposition.trace.map((step: { phase: string }) => step.phase),
+      ["draft", "draft", ...reads.map(() => "original")],
+    );
     const report = JSON.parse(await readFile(join(out, "resolution-report.json"), "utf8"));
     assert.equal(report.spend.actual, 2 + reads.length);
     const patches = await rows(join(out, "draft-patches.jsonl"));
     if (name === "complete") {
       assert.equal(patches[0].value, "137 surveyed staff");
-      assert.equal(patches[0].evidence.find((span: { field: string }) => span.field === "title").quote,
-        "Port A 2026 program survey methods");
+      assert.equal(
+        patches[0].evidence.find((span: { field: string }) => span.field === "title").quote,
+        "Port A 2026 program survey methods",
+      );
       assert.equal(disposition.trace.at(-1).status, "read");
     } else {
       assert.equal(disposition.status, "still_open");
@@ -198,12 +372,17 @@ test("a draft candidate needing a newly read title follows original approval, sp
 
 test("native date details and endpoint take the same draft path under the exact budget", async (t) => {
   for (const [missing, key, value = "2027-09-30", expected = true] of [
-    ["effective-date", "effective-date"], ["effective-date", "endpoint"], ["confirmed-effective-date", "endpoint"],
+    ["effective-date", "effective-date"],
+    ["effective-date", "endpoint"],
+    ["confirmed-effective-date", "endpoint"],
     ["confirmed-effective-date", "endpoint", "2027-09-30 or 2027-10-15", false],
   ] as const) {
     const { base, request } = await approvedReplay(t, {
-      title: "Coast Standard", text: published + "The Coast Standard confirmed effective date is " + value + ".",
-      missing, prompt: "What effective date did the Coast Standard confirm?", subject: "Coast Standard",
+      title: "Coast Standard",
+      text: published + "The Coast Standard confirmed effective date is " + value + ".",
+      missing,
+      prompt: "What effective date did the Coast Standard confirm?",
+      subject: "Coast Standard",
       fact: { key, value, role: "confirmed-effective-date", status: "confirmed" },
     });
     const out = join(base, "out");
@@ -222,8 +401,11 @@ test("a proposed effective date or a different deadline does not become a confir
     ["consultation-comment-close", "confirmed", "The Coast Standard consultation comments close on 2027-09-30."],
   ]) {
     const { base, request } = await approvedReplay(t, {
-      title: "Coast Standard", text: published + statement,
-      missing: "effective-date", prompt: "What effective date did the Coast Standard confirm?", subject: "Coast Standard",
+      title: "Coast Standard",
+      text: published + statement,
+      missing: "effective-date",
+      prompt: "What effective date did the Coast Standard confirm?",
+      subject: "Coast Standard",
       fact: { key: "endpoint", value: "2027-09-30", role, status },
     });
     const out = join(base, "out");
@@ -240,15 +422,23 @@ test("reviewed replacements settle the current date while prior scope and unrela
   const current = "What is the current confirmed effective date for the Coast Standard?";
   const earlier = "What was the confirmed effective date in the earlier Coast Standard notice?";
   for (const [prompt, correction, beforeCorrection, answer] of [
-    [current, true, undefined, latest], [current, false, undefined, undefined],
-    ["Before the current correction, " + earlier, true, undefined, undefined], [earlier, false, true, previous],
+    [current, true, undefined, latest],
+    [current, false, undefined, undefined],
+    ["Before the current correction, " + earlier, true, undefined, undefined],
+    [earlier, false, true, previous],
   ] as const) {
     const { base, request } = await approvedReplay(t, {
-      title: "Coast Standard", subject: "Coast Standard", missing: "effective-date", prompt, beforeCorrection,
+      title: "Coast Standard",
+      subject: "Coast Standard",
+      missing: "effective-date",
+      prompt,
+      beforeCorrection,
       text: published + "The Coast Standard confirmed effective date is " + latest + ".",
       fact: { key: "endpoint", value: latest, role: "confirmed-effective-date", status: "confirmed" },
-      earlier: { text: "Published " + earlierDate + ". The Coast Standard confirmed effective date is " + previous + ".",
-        value: previous },
+      earlier: {
+        text: "Published " + earlierDate + ". The Coast Standard confirmed effective date is " + previous + ".",
+        value: previous,
+      },
     });
     const out = join(base, "out");
     await resolve(await request(["text"], 3, undefined, correction), out, base, () => assert.fail("original read"));
@@ -263,7 +453,10 @@ test("reviewed replacements settle the current date while prior scope and unrela
     } else {
       assert.equal(result.reason, "disputed");
       assert.equal(patches.length, 0);
-      assert.deepEqual(conflicts[0].sides.map(({ value }: { value: string }) => value), [previous, latest]);
+      assert.deepEqual(
+        conflicts[0].sides.map(({ value }: { value: string }) => value),
+        [previous, latest],
+      );
     }
     if (correction) {
       assert.equal(relations[0].predicate, "supersedes");
@@ -286,12 +479,16 @@ test("a superseded draft leaves a current question open until the corrected orig
   const latest = "2027-09-30";
   const previous = "2027-08-31";
   const { base, request, question } = await approvedReplay(t, {
-    title: "Coast Standard", subject: "Coast Standard", missing: "effective-date",
+    title: "Coast Standard",
+    subject: "Coast Standard",
+    missing: "effective-date",
     prompt: "What is the current confirmed effective date for the Coast Standard?",
     text: published + "\nThe Coast Standard confirmed effective date is " + latest + ".",
     fact: { key: "endpoint", value: "", role: "confirmed-effective-date", status: "confirmed" },
-    earlier: { text: "Published " + earlierDate + ". The Coast Standard confirmed effective date is " + previous + ".",
-      value: previous },
+    earlier: {
+      text: "Published " + earlierDate + ". The Coast Standard confirmed effective date is " + previous + ".",
+      value: previous,
+    },
   });
   const claims = await rows(join(base, "extract/claims.jsonl"));
   assert.equal(claims.length, 1);
@@ -330,8 +527,10 @@ test("a superseded draft leaves a current question open until the corrected orig
     assert.equal(result.superseded[0].asOf.value, earlierDate);
     assert.equal(result.superseded[0].replacedBySourceId, relation.newer.sourceId);
     assert.deepEqual(reads, originalStatus ? [relation.newer.sourceId] : []);
-    assert.deepEqual(result.trace.map((step: { phase: string }) => step.phase),
-      originalStatus ? ["draft", "draft", "draft", "original"] : ["draft", "draft", "draft"]);
+    assert.deepEqual(
+      result.trace.map((step: { phase: string }) => step.phase),
+      originalStatus ? ["draft", "draft", "draft", "original"] : ["draft", "draft", "draft"],
+    );
     assert.equal(report.spend.actual, 3 + reads.length);
     if (originalStatus) assert.equal(result.trace.at(-1).status, originalStatus);
     if (mode === "complete") {
@@ -357,13 +556,19 @@ test("reviewed versions of a related source enter the draft search without expan
     [true, "candidate", true, true, previous],
   ] as const) {
     const { base, request, question } = await approvedReplay(t, {
-      title: "Coast Standard", subject: "Coast Standard", missing: "effective-date",
+      title: "Coast Standard",
+      subject: "Coast Standard",
+      missing: "effective-date",
       prompt: "What is the current confirmed effective date for the Coast Standard?",
       text: published + "\nThe Coast Standard confirmed effective date is " + latest + ".",
       fact: { key: "endpoint", value: newDraft ? latest : "", role: "confirmed-effective-date", status: "confirmed" },
-      earlier: { text: "Published " + earlierDate + ". The Coast Standard confirmed effective date is " + previous + ".",
-        value: previous },
-      grouped, olderOnly, beforeCorrection,
+      earlier: {
+        text: "Published " + earlierDate + ". The Coast Standard confirmed effective date is " + previous + ".",
+        value: previous,
+      },
+      grouped,
+      olderOnly,
+      beforeCorrection,
     });
     const out = join(base, "out");
     const input = await request(olderOnly === "original" ? ["text"] : [], 5, undefined, !grouped);
@@ -397,17 +602,57 @@ test("reviewed versions of a related source enter the draft search without expan
 
 test("a consultation endpoint answers a matching comment deadline without borrowing a different role", async (t) => {
   for (const [field, role, status, statement, expected, value = "2027-02-19"] of [
-    ["comment-deadline", "consultation-comment-close", "consultative", "Comments on the Coast Standard are due 2027-02-19.", true],
-    ["consultation-comment-close", "consultation-comment-close", "consultative", "Comments on the Coast Standard are due 2027-02-19.", true],
-    ["comment-deadline", "confirmed-effective-date", "confirmed", "The Coast Standard confirmed effective date is 2027-02-19.", false],
-    ["comment-deadline", "registration-close", "scheduled", "Registration for the Coast Standard closes on 2027-02-19.", false],
-    ["comment-deadline", "consultation-comment-close", "consultative", "Comments on the Coast Standard are due February 2027.", true, "February 2027"],
-    ["comment-deadline", "consultation-comment-close", "consultative",
-      "Comments on the Coast Standard are due 2027-02-19 or 2027-02-26.", false, "2027-02-19 or 2027-02-26"],
+    [
+      "comment-deadline",
+      "consultation-comment-close",
+      "consultative",
+      "Comments on the Coast Standard are due 2027-02-19.",
+      true,
+    ],
+    [
+      "consultation-comment-close",
+      "consultation-comment-close",
+      "consultative",
+      "Comments on the Coast Standard are due 2027-02-19.",
+      true,
+    ],
+    [
+      "comment-deadline",
+      "confirmed-effective-date",
+      "confirmed",
+      "The Coast Standard confirmed effective date is 2027-02-19.",
+      false,
+    ],
+    [
+      "comment-deadline",
+      "registration-close",
+      "scheduled",
+      "Registration for the Coast Standard closes on 2027-02-19.",
+      false,
+    ],
+    [
+      "comment-deadline",
+      "consultation-comment-close",
+      "consultative",
+      "Comments on the Coast Standard are due February 2027.",
+      true,
+      "February 2027",
+    ],
+    [
+      "comment-deadline",
+      "consultation-comment-close",
+      "consultative",
+      "Comments on the Coast Standard are due 2027-02-19 or 2027-02-26.",
+      false,
+      "2027-02-19 or 2027-02-26",
+    ],
   ] as const) {
     const { base, request } = await approvedReplay(t, {
-      title: "Coast Standard", subject: "Coast Standard", missing: field,
-      prompt: "When is the Coast Standard comment deadline?", text: published + statement,
+      title: "Coast Standard",
+      subject: "Coast Standard",
+      missing: field,
+      prompt: "When is the Coast Standard comment deadline?",
+      text: published + statement,
       fact: { key: "endpoint", value, role, status },
     });
     const out = join(base, "out");
@@ -429,8 +674,11 @@ test("approved original deadlines preserve a single date and leave explicit alte
   ] as const) {
     const text = "Coast Standard | " + field + ": " + value;
     const { base, request, question } = await approvedReplay(t, {
-      title: "Coast Standard comment notice", subject: "Coast Standard", text,
-      missing: field, prompt: "What is the Coast Standard comment deadline?",
+      title: "Coast Standard comment notice",
+      subject: "Coast Standard",
+      text,
+      missing: field,
+      prompt: "What is the Coast Standard comment deadline?",
     });
     const out = join(base, "out");
     await resolve(await request(["text"], 3), out, base);
@@ -438,7 +686,10 @@ test("approved original deadlines preserve a single date and leave explicit alte
     const report = JSON.parse(await readFile(join(out, "resolution-report.json"), "utf8"));
     const patches = await rows(join(out, "draft-patches.jsonl"));
     assert.equal(result.id, question.id);
-    assert.deepEqual(result.trace.map((step: { phase: string }) => step.phase), ["draft", "draft", "original"]);
+    assert.deepEqual(
+      result.trace.map((step: { phase: string }) => step.phase),
+      ["draft", "draft", "original"],
+    );
     assert.equal(result.trace.at(-1).status, "read");
     assert.equal(report.spend.actual, 3);
     assert.equal(result.status, accepted ? "resolved" : "still_open");
@@ -467,14 +718,24 @@ test("a fixed draft for the same reviewed subject is considered without an extra
   ] as const;
   for (const [documentSubject, hinted, budget, reason] of cases) {
     const differentPeriod = documentSubject === subject && reason === "no_supported_answer";
-    const statement = "The " + documentSubject + " confirmed effective date is " + value +
+    const statement =
+      "The " +
+      documentSubject +
+      " confirmed effective date is " +
+      value +
       (differentPeriod ? " for the 2025 program." : ".");
-    const prompt = "What is the Harbor Standard confirmed effective date" + (differentPeriod ? " for the 2026 program?" : "?");
+    const prompt =
+      "What is the Harbor Standard confirmed effective date" + (differentPeriod ? " for the 2026 program?" : "?");
     const { base, request, question } = await approvedReplay(t, {
-      title: documentSubject + " effective date", text: published + statement, subject,
-      missing: "confirmed-effective-date", prompt,
-      entities: [{ id: "harbor-standard", name: subject, aliases: [] },
-        { id: "hills-standard", name: "Hills Standard", aliases: [] }],
+      title: documentSubject + " effective date",
+      text: published + statement,
+      subject,
+      missing: "confirmed-effective-date",
+      prompt,
+      entities: [
+        { id: "harbor-standard", name: subject, aliases: [] },
+        { id: "hills-standard", name: "Hills Standard", aliases: [] },
+      ],
       fact: { key: "endpoint", value, role: "confirmed-effective-date", status: "confirmed" },
       ...(hinted ? {} : { olderOnly: "original" }),
     });
@@ -490,23 +751,38 @@ test("a fixed draft for the same reviewed subject is considered without an extra
     assert.equal(result.id, question.id);
     assert.equal(result.reason, reason);
     if (reason === "draft_evidence") {
-      assert.deepEqual(result.trace.map(({ phase }: { phase: string }) => phase), ["draft", "draft"]);
+      assert.deepEqual(
+        result.trace.map(({ phase }: { phase: string }) => phase),
+        ["draft", "draft"],
+      );
       assert.equal(report.spend.actual, 2);
       assert.deepEqual(originalReads, []);
       assert.equal(patches[0].value, value);
       assert.equal(patches[0].asOf.value, "2026-11-10");
-      assert(patches[0].evidence.some(({ quote, start, end }: { quote: string; start: number; end: number }) =>
-        quote === statement && start === Buffer.byteLength(published) && end === Buffer.byteLength(published + statement)));
+      assert(
+        patches[0].evidence.some(
+          ({ quote, start, end }: { quote: string; start: number; end: number }) =>
+            quote === statement &&
+            start === Buffer.byteLength(published) &&
+            end === Buffer.byteLength(published + statement),
+        ),
+      );
     } else {
       assert.deepEqual(patches, []);
       assert(originalReads.every((id) => id === result.targets[0].sourceId));
       if (reason === "spend_limit") {
         assert.equal(report.spend.actual, 1);
-        assert.deepEqual(result.trace.map(({ sourceId }: { sourceId: string }) => sourceId), [result.targets[0].sourceId]);
+        assert.deepEqual(
+          result.trace.map(({ sourceId }: { sourceId: string }) => sourceId),
+          [result.targets[0].sourceId],
+        );
         assert.deepEqual(result.relatedSourceIds, [result.targets[0].sourceId]);
       }
       if (differentPeriod) {
-        assert.deepEqual(result.trace.map(({ phase }: { phase: string }) => phase), ["draft", "draft", "original", "original"]);
+        assert.deepEqual(
+          result.trace.map(({ phase }: { phase: string }) => phase),
+          ["draft", "draft", "original", "original"],
+        );
         assert.deepEqual(originalReads, [result.targets[0].sourceId, result.targets[0].sourceId]);
       }
     }
@@ -519,14 +795,28 @@ test("candidate hints supplement the reviewed subject search within its budget",
   const other = "2027-08-31";
   const statement = (value: string) => "The " + subject + " confirmed effective date is " + value + ".";
   const ids = new Set<string>();
-  const cases = [[1, 3], [0, 3], [2, 3], [1, 2]];
+  const cases = [
+    [1, 3],
+    [0, 3],
+    [2, 3],
+    [1, 2],
+  ];
   for (const [maxCandidateHints, maxSpend] of cases) {
     const { base, request, question } = await approvedReplay(t, {
-      title: subject + " confirmed effective date", subject, text: published + statement(given),
+      title: subject + " confirmed effective date",
+      subject,
+      text: published + statement(given),
       earlier: { text: "Published " + earlierDate + ". " + statement(other), value: other },
-      missing: "confirmed-effective-date", prompt: "What is the confirmed effective date for the Harbor Standard?",
+      missing: "confirmed-effective-date",
+      prompt: "What is the confirmed effective date for the Harbor Standard?",
       entities: [{ id: "harbor-standard", name: subject, aliases: [] }],
-      fact: { key: "endpoint", value: given, role: "confirmed-effective-date", status: "confirmed", dimensions: { subject } },
+      fact: {
+        key: "endpoint",
+        value: given,
+        role: "confirmed-effective-date",
+        status: "confirmed",
+        dimensions: { subject },
+      },
       maxCandidateHints,
     });
     ids.add(question.id);
@@ -551,12 +841,20 @@ test("candidate hints supplement the reviewed subject search within its budget",
       assert.deepEqual(conflicts, []);
     } else {
       assert.equal(result.reason, "disputed");
-      assert.deepEqual(conflicts[0].sides.map(({ value }: { value: string }) => value), [other, given]);
+      assert.deepEqual(
+        conflicts[0].sides.map(({ value }: { value: string }) => value),
+        [other, given],
+      );
       for (const { value, evidence } of conflicts[0].sides) {
         const quote = statement(value);
-        assert(evidence.some((span: { quote: string; start: number; end: number }) =>
-          span.quote === quote && span.start === Buffer.byteLength(published) &&
-          span.end === Buffer.byteLength(published + quote)));
+        assert(
+          evidence.some(
+            (span: { quote: string; start: number; end: number }) =>
+              span.quote === quote &&
+              span.start === Buffer.byteLength(published) &&
+              span.end === Buffer.byteLength(published + quote),
+          ),
+        );
       }
     }
   }
@@ -577,10 +875,21 @@ test("a scoped original dimension takes precedence over a broader title", async 
     const qualifier = subject + " | " + key + ": " + value;
     const text = value ? qualifier + "\n" + denominator : denominator;
     const { base, request, question } = await approvedReplay(t, {
-      title: subject + " rainfall methods for coastal gauges and inland gauges, Harbor Region and Inland Region, mm and cm",
-      subject, text, missing: "denominator", prompt: "What rainfall denominator did the Harbor Weather Board use for coastal gauges?",
-      originText: "The Harbor Weather Board rainfall for coastal gauges in Harbor Region was 14 mm. Its denominator is not stated.",
-      targetDetails: { metric: "rainfall", units: "mm", population: "coastal gauges", geography: "Harbor Region", denominator: "unknown" },
+      title:
+        subject + " rainfall methods for coastal gauges and inland gauges, Harbor Region and Inland Region, mm and cm",
+      subject,
+      text,
+      missing: "denominator",
+      prompt: "What rainfall denominator did the Harbor Weather Board use for coastal gauges?",
+      originText:
+        "The Harbor Weather Board rainfall for coastal gauges in Harbor Region was 14 mm. Its denominator is not stated.",
+      targetDetails: {
+        metric: "rainfall",
+        units: "mm",
+        population: "coastal gauges",
+        geography: "Harbor Region",
+        denominator: "unknown",
+      },
     });
     const out = join(base, "out");
     await resolve(await request(["text", "title"], 4), out, base);
@@ -588,14 +897,21 @@ test("a scoped original dimension takes precedence over a broader title", async 
     const patches = await rows(join(out, "draft-patches.jsonl"));
     assert.equal(result.id, question.id);
     assert.equal(result.targets[0].kind, "claim");
-    assert.deepEqual(result.trace.slice(2).map(({ field, status }: { field: string; status: string }) => [field, status]),
-      [["text", "read"], ["title", "read"]]);
+    assert.deepEqual(
+      result.trace.slice(2).map(({ field, status }: { field: string; status: string }) => [field, status]),
+      [
+        ["text", "read"],
+        ["title", "read"],
+      ],
+    );
     assert.equal(result.status, accepted ? "resolved" : "still_open");
     if (accepted) {
       assert.equal(patches[0].value, "12 observation days");
       const [span] = patches[0].evidence;
-      assert.deepEqual([span.start, span.end, span.quote],
-        [Buffer.byteLength(text) - Buffer.byteLength(denominator), Buffer.byteLength(text), denominator]);
+      assert.deepEqual(
+        [span.start, span.end, span.quote],
+        [Buffer.byteLength(text) - Buffer.byteLength(denominator), Buffer.byteLength(text), denominator],
+      );
       if (value) assert(patches[0].evidence.some(({ quote }: { quote: string }) => quote === qualifier));
     } else {
       assert.deepEqual(patches, []);
@@ -614,7 +930,10 @@ test("a draft consultation endpoint requires one validated date at the stated pr
     const subject = "Harbor Standard";
     const statement = "Comments on the Harbor Standard are due " + endpoint + ".";
     const { base, request, question } = await approvedReplay(t, {
-      title: subject, subject, text: published + statement, missing: "comment-deadline",
+      title: subject,
+      subject,
+      text: published + statement,
+      missing: "comment-deadline",
       prompt: "What is the Harbor Standard comment deadline?",
       fact: { key: "endpoint", value: endpoint, role: "consultation-comment-close", status: "consultative" },
     });
@@ -633,7 +952,10 @@ test("a draft consultation endpoint requires one validated date at the stated pr
       assert.equal(conflict.kind, "resolution_ambiguity");
       assert.equal(conflict.sides[0].value, endpoint);
       const span = conflict.sides[0].evidence.find(({ quote }: { quote: string }) => quote === statement);
-      assert.deepEqual([span.start, span.end], [Buffer.byteLength(published), Buffer.byteLength(published + statement)]);
+      assert.deepEqual(
+        [span.start, span.end],
+        [Buffer.byteLength(published), Buffer.byteLength(published + statement)],
+      );
     }
   }
 });
@@ -647,8 +969,11 @@ test("consultation dates compare at their validated precision while keeping the 
     const first = "Harbor Standard | comment-deadline: 2027-02-19";
     const other = "Harbor Standard | consultation-comment-close: " + second;
     const { base, request, question } = await approvedReplay(t, {
-      title: "Harbor Standard consultation", subject: "Harbor Standard", text: first + "\n" + other,
-      missing: "comment-deadline", prompt: "What is the Harbor Standard comment deadline?",
+      title: "Harbor Standard consultation",
+      subject: "Harbor Standard",
+      text: first + "\n" + other,
+      missing: "comment-deadline",
+      prompt: "What is the Harbor Standard comment deadline?",
     });
     const out = join(base, "out");
     await resolve(await request(["text"], 3), out, base);
@@ -662,11 +987,17 @@ test("consultation dates compare at their validated precision while keeping the 
       assert.equal(patches.length, 1);
       assert.equal(patches[0].value, "2027-02-19");
       assert.equal(patches[0].asOf.value, "2026-11");
-      assert.deepEqual(patches[0].evidence.map(({ quote }: { quote: string }) => quote), [first, other]);
+      assert.deepEqual(
+        patches[0].evidence.map(({ quote }: { quote: string }) => quote),
+        [first, other],
+      );
     } else {
       assert.equal(result.reason, "disputed");
       assert.deepEqual(patches, []);
-      assert.deepEqual(new Set(conflicts[0].sides.map(({ value }: { value: string }) => value)), new Set(["2027-02-19", second]));
+      assert.deepEqual(
+        new Set(conflicts[0].sides.map(({ value }: { value: string }) => value)),
+        new Set(["2027-02-19", second]),
+      );
     }
   }
 });
@@ -679,14 +1010,28 @@ test("an eligible original alternative retains both spans and blocks a definite 
     [definite + "\n" + alternative, false, false, "still_open"],
     [alternative, false, false, "still_open"],
     [definite + "\n" + alternative.replace(subject, "Hills Standard"), false, false, "resolved"],
-    [subject + " | period: 2026\n" + definite + "\n\n" + subject + " | period: 2025\n" + alternative, true, false, "resolved"],
+    [
+      subject + " | period: 2026\n" + definite + "\n\n" + subject + " | period: 2025\n" + alternative,
+      true,
+      false,
+      "resolved",
+    ],
     [definite, false, true, "resolved"],
   ] as const;
   for (const [text, period, corrected, status] of cases) {
-    const prompt = "What is the " + subject + (corrected ? " current" : "") +
-      " comment deadline" + (period ? " for the 2026 program" : "") + "?";
+    const prompt =
+      "What is the " +
+      subject +
+      (corrected ? " current" : "") +
+      " comment deadline" +
+      (period ? " for the 2026 program" : "") +
+      "?";
     const { base, request, question } = await approvedReplay(t, {
-      title: subject + " consultation", subject, text, missing: "comment-deadline", prompt,
+      title: subject + " consultation",
+      subject,
+      text,
+      missing: "comment-deadline",
+      prompt,
       ...(corrected ? { earlier: { text: alternative, value: "2027-02-19" } } : {}),
     });
     const out = join(base, "out");
@@ -703,9 +1048,19 @@ test("an eligible original alternative retains both spans and blocks a definite 
       assert.deepEqual(patches, []);
       assert.equal(conflicts[0].kind, alone ? "resolution_ambiguity" : "resolution_disagreement");
       const evidence = conflicts[0].sides.flatMap(({ evidence }: { evidence: { quote: string }[] }) => evidence);
-      assert.deepEqual(evidence.map(({ quote }: { quote: string }) => quote), alone ? [alternative] : [definite, alternative]);
-      assert.deepEqual(evidence.map(({ start, end }: { start: number; end: number }) => [start, end]),
-        alone ? [[0, Buffer.byteLength(text)]] : [[0, Buffer.byteLength(definite)], [Buffer.byteLength(definite) + 1, Buffer.byteLength(text)]]);
+      assert.deepEqual(
+        evidence.map(({ quote }: { quote: string }) => quote),
+        alone ? [alternative] : [definite, alternative],
+      );
+      assert.deepEqual(
+        evidence.map(({ start, end }: { start: number; end: number }) => [start, end]),
+        alone
+          ? [[0, Buffer.byteLength(text)]]
+          : [
+              [0, Buffer.byteLength(definite)],
+              [Buffer.byteLength(definite) + 1, Buffer.byteLength(text)],
+            ],
+      );
     } else {
       assert.equal(patches[0].value, "2027-02-19");
       assert.deepEqual(conflicts, []);
@@ -718,7 +1073,10 @@ test("eligible draft alternatives keep their citations and can be retired by a r
   const definite = "170 surveyed staff";
   const alternative = "137 surveyed staff or 170 surveyed staff";
   const statement = (value: string, period?: string) =>
-    "The Port A exposure methods specify " + value + " per observation" + (period ? " for the " + period + " program." : ".");
+    "The Port A exposure methods specify " +
+    value +
+    " per observation" +
+    (period ? " for the " + period + " program." : ".");
   const cases = [
     [alternative, definite, false, false, false, "disputed"],
     [alternative, undefined, false, false, false, "no_supported_answer"],
@@ -730,8 +1088,15 @@ test("eligible draft alternatives keep their citations and can be retired by a r
     const text = statement(value, period ? "2026" : undefined);
     const before = older ? statement(older, period ? "2025" : undefined) : undefined;
     const { base, request, question } = await approvedReplay(t, {
-      title: subject + " exposure methods", subject, text: published + text, missing: "denominator", period,
-      prompt: "What " + (historical ? "historical " : "") + "exposure denominator did Port A use" +
+      title: subject + " exposure methods",
+      subject,
+      text: published + text,
+      missing: "denominator",
+      period,
+      prompt:
+        "What " +
+        (historical ? "historical " : "") +
+        "exposure denominator did Port A use" +
         (period ? " for the 2026 program?" : "?"),
       fact: { key: "denominator", value, role: "measurement-method", status: "unknown" },
       ...(older ? { earlier: { value: older, text: "Published " + earlierDate + ". " + before } } : {}),
@@ -742,8 +1107,10 @@ test("eligible draft alternatives keep their citations and can be retired by a r
     const patches = await rows(join(out, "draft-patches.jsonl"));
     const conflicts = await rows(join(out, "conflicts.jsonl"));
     assert.equal(result.id, question.id);
-    assert.deepEqual(result.trace.map(({ phase }: { phase: string }) => phase),
-      older ? ["draft", "draft", "draft"] : ["draft", "draft", "original"]);
+    assert.deepEqual(
+      result.trace.map(({ phase }: { phase: string }) => phase),
+      older ? ["draft", "draft", "draft"] : ["draft", "draft", "original"],
+    );
     assert.equal(result.reason, reason);
     assert.equal(result.missingItem, undefined);
     if (reason === "draft_evidence") {
@@ -760,12 +1127,21 @@ test("eligible draft alternatives keep their citations and can be retired by a r
       assert.deepEqual(patches, []);
       assert.equal(conflicts[0].kind, older ? "resolution_disagreement" : "resolution_ambiguity");
       const sides = conflicts[0].sides;
-      assert.deepEqual(sides.map(({ value }: { value: string }) => value), older ? [alternative, definite] : [alternative]);
+      assert.deepEqual(
+        sides.map(({ value }: { value: string }) => value),
+        older ? [alternative, definite] : [alternative],
+      );
       for (const side of sides) {
         const quote = side.value === value ? text : before;
         assert(quote);
-        assert(side.evidence.some((span: { quote: string; start: number; end: number }) => span.quote === quote &&
-          span.start === Buffer.byteLength(published) && span.end === Buffer.byteLength(published + quote)));
+        assert(
+          side.evidence.some(
+            (span: { quote: string; start: number; end: number }) =>
+              span.quote === quote &&
+              span.start === Buffer.byteLength(published) &&
+              span.end === Buffer.byteLength(published + quote),
+          ),
+        );
       }
     }
   }
@@ -781,15 +1157,34 @@ test("draft deadline disagreements compare calendar values and retain literal en
     ["February 2027", "2027-02", false],
     ["February 2027", "2027-02-19", true],
   ] as const) {
-    const statement = (date: string) => "The " + issuer + " confirmed the comment deadline for the " + subject +
-      " in " + jurisdiction + " is " + date + ".";
+    const statement = (date: string) =>
+      "The " +
+      issuer +
+      " confirmed the comment deadline for the " +
+      subject +
+      " in " +
+      jurisdiction +
+      " is " +
+      date +
+      ".";
     const { base, request } = await approvedReplay(t, {
-      title: subject + " consultation", text: published + statement(value), subject,
-      missing: "approval", prompt: "Where is the approval notice for the Coast Standard?",
-      fact: { key: "endpoint", value, role: "comment-deadline", status: "consultative",
-        dimensions: { issuer, instrument: subject, jurisdiction } },
+      title: subject + " consultation",
+      text: published + statement(value),
+      subject,
+      missing: "approval",
+      prompt: "Where is the approval notice for the Coast Standard?",
+      fact: {
+        key: "endpoint",
+        value,
+        role: "comment-deadline",
+        status: "consultative",
+        dimensions: { issuer, instrument: subject, jurisdiction },
+      },
       earlier: { value: older, text: "Published " + earlierDate + ". " + statement(older) },
-      entities: [{ id: "delta-board", name: issuer, aliases: [] }, { id: "coast-standard", name: subject, aliases: [] }],
+      entities: [
+        { id: "delta-board", name: issuer, aliases: [] },
+        { id: "coast-standard", name: subject, aliases: [] },
+      ],
     });
     const out = join(base, "out");
     await resolve(await request([], 0), out, base);
@@ -799,11 +1194,20 @@ test("draft deadline disagreements compare calendar values and retain literal en
     assert.equal(conflicts.length, disputed ? 1 : 0);
     if (disputed) {
       assert.equal(conflicts[0].kind, "draft_disagreement");
-      assert.deepEqual(new Set(conflicts[0].sides.map(({ value }: { value: string }) => value)), new Set([older, value]));
+      assert.deepEqual(
+        new Set(conflicts[0].sides.map(({ value }: { value: string }) => value)),
+        new Set([older, value]),
+      );
       for (const side of conflicts[0].sides) {
         const quote = statement(side.value);
-        assert(side.evidence.some((span: { quote: string; start: number; end: number }) => span.quote === quote &&
-          span.start === Buffer.byteLength(published) && span.end === Buffer.byteLength(published + quote)));
+        assert(
+          side.evidence.some(
+            (span: { quote: string; start: number; end: number }) =>
+              span.quote === quote &&
+              span.start === Buffer.byteLength(published) &&
+              span.end === Buffer.byteLength(published + quote),
+          ),
+        );
       }
     }
   }
@@ -825,7 +1229,11 @@ test("equivalent original consultation keys determine whether the scoped field i
     const title = "Harbor Standard consultation";
     const text = "Harbor Standard | " + field + ": " + value;
     const { base, request, question } = await approvedReplay(t, {
-      title, text, missing, subject: "Harbor Standard", prompt: "What is the Harbor Standard comment deadline?",
+      title,
+      text,
+      missing,
+      subject: "Harbor Standard",
+      prompt: "What is the Harbor Standard comment deadline?",
       originText: "Harbor Standard | consultation-status: published",
     });
     const out = join(base, "out");
@@ -833,8 +1241,15 @@ test("equivalent original consultation keys determine whether the scoped field i
     const [result] = await rows(join(out, "resolutions.jsonl"));
     const patches = await rows(join(out, "draft-patches.jsonl"));
     assert.equal(result.id, question.id);
-    assert.deepEqual(result.trace.map(({ phase, status }: { phase: string; status?: string }) => [phase, status]),
-      [["draft", undefined], ["draft", undefined], ["original", "read"], ["original", "read"]]);
+    assert.deepEqual(
+      result.trace.map(({ phase, status }: { phase: string; status?: string }) => [phase, status]),
+      [
+        ["draft", undefined],
+        ["draft", undefined],
+        ["original", "read"],
+        ["original", "read"],
+      ],
+    );
     assert.equal(result.status, status, field + ": " + value);
     assert.equal(result.missingItem?.name, status === "unresolvable_in_scope" ? missing : undefined);
     assert.equal(patches.length, status === "resolved" ? 1 : 0);
@@ -860,15 +1275,21 @@ test("an approved exact confirmation field supplies the date without a draft rol
     const prefix = "档案目录。\n";
     const statement = "Coast Standard | " + key + ": " + value;
     const { base, request, question } = await approvedReplay(t, {
-      title: "Coast Standard date notice", subject: "Coast Standard", text: prefix + statement,
-      missing, prompt: "What is the Coast Standard confirmed effective date?",
+      title: "Coast Standard date notice",
+      subject: "Coast Standard",
+      text: prefix + statement,
+      missing,
+      prompt: "What is the Coast Standard confirmed effective date?",
     });
     const out = join(base, "out");
     await resolve(await request(["text"], 3), out, base);
     const [result] = await rows(join(out, "resolutions.jsonl"));
     const patches = await rows(join(out, "draft-patches.jsonl"));
     assert.equal(result.id, question.id);
-    assert.deepEqual(result.trace.map(({ phase }: { phase: string }) => phase), ["draft", "draft", "original"]);
+    assert.deepEqual(
+      result.trace.map(({ phase }: { phase: string }) => phase),
+      ["draft", "draft", "original"],
+    );
     assert.equal(result.trace.at(-1).status, "read");
     assert.equal(result.status, expected ? "resolved" : "still_open");
     if (expected) {
@@ -892,15 +1313,27 @@ test("only the candidate subject's original period and topic qualify its denomin
     ["Port A | reporting-period: 2025\n" + denominator + "\n\n" + portB, "Port survey methods", ["text"], false],
     ["Port A | reporting-period: 2026\n" + denominator + "\n\n" + portB, "Port survey methods", ["text"], false],
     ["Port A | reporting-period: 2026\n" + denominator + "\n" + portB, "Port survey methods", ["text"], false],
-    ["Port A | reporting-period: 2026\nPort A | metric: exposure\n" + denominator + "\n\n" + portB,
-      "Port survey methods", ["text"], true],
+    [
+      "Port A | reporting-period: 2026\nPort A | metric: exposure\n" + denominator + "\n\n" + portB,
+      "Port survey methods",
+      ["text"],
+      true,
+    ],
     [denominator + "\n\n" + portB, "The Port A exposure survey ran in 2026.", ["text", "title"], true],
-    ["Port A | reporting-period: 2025\n" + denominator + "\n\n" + portB,
-      "The Port A exposure survey ran in 2026.", ["text", "title"], false],
+    [
+      "Port A | reporting-period: 2025\n" + denominator + "\n\n" + portB,
+      "The Port A exposure survey ran in 2026.",
+      ["text", "title"],
+      false,
+    ],
   ] as const) {
     const { base, request, question } = await approvedReplay(t, {
-      title, subject: "Port A", text: section, period: true,
-      missing: "denominator", prompt: "What exposure denominator was used by Port A for the 2026 program?",
+      title,
+      subject: "Port A",
+      text: section,
+      period: true,
+      missing: "denominator",
+      prompt: "What exposure denominator was used by Port A for the 2026 program?",
     });
     const out = join(base, "out");
     await resolve(await request([...fields], 2 + fields.length), out, base);
@@ -913,7 +1346,10 @@ test("only the candidate subject's original period and topic qualify its denomin
     if (expected) {
       assert.equal(patches[0].value, "137 surveyed staff");
       assert.equal(patches[0].evidence[0].quote, denominator);
-      const supporting = patches[0].evidence.slice(1).map(({ quote }: { quote: string }) => quote).join("\n");
+      const supporting = patches[0].evidence
+        .slice(1)
+        .map(({ quote }: { quote: string }) => quote)
+        .join("\n");
       assert.match(supporting, /2026/u);
       assert.doesNotMatch(supporting, /Port B/u);
     } else {
@@ -925,10 +1361,19 @@ test("only the candidate subject's original period and topic qualify its denomin
 test("an original field cannot lend another subject's reporting year to a deferred draft", async (t) => {
   const statement = "The Port A exposure methods specify 137 surveyed staff per observation.";
   const { base, request } = await approvedReplay(t, {
-    title: "Port survey methods", subject: "Port A", period: true,
+    title: "Port survey methods",
+    subject: "Port A",
+    period: true,
     text: published + statement + "\nPort A | reporting-period: 2025\n\nThe Port B exposure survey ran in 2026.",
-    missing: "denominator", prompt: "What exposure denominator was used by Port A for the 2026 program?",
-    fact: { key: "denominator", value: "137 surveyed staff", role: "measurement-method", status: "unknown", quote: statement },
+    missing: "denominator",
+    prompt: "What exposure denominator was used by Port A for the 2026 program?",
+    fact: {
+      key: "denominator",
+      value: "137 surveyed staff",
+      role: "measurement-method",
+      status: "unknown",
+      quote: statement,
+    },
   });
   const out = join(base, "out");
   await resolve(await request(["text"], 3), out, base);
@@ -954,15 +1399,23 @@ test("a completed title search recognizes both orders of the same official notic
   ] as const;
   for (const [title, present] of titles) {
     const { base, request, question } = await approvedReplay(t, {
-      title, subject: "Coast Standard", text: "This registry entry has no direct status statement.",
-      missing: "approval", prompt: "Where is the final approval notice for the Coast Standard?",
+      title,
+      subject: "Coast Standard",
+      text: "This registry entry has no direct status statement.",
+      missing: "approval",
+      prompt: "Where is the final approval notice for the Coast Standard?",
     });
     const out = join(base, "out");
     await resolve(await request(["title"], 4, document), out, base);
     const [result] = await rows(join(out, "resolutions.jsonl"));
     assert.equal(result.id, question.id);
-    assert.deepEqual(result.trace.slice(2).map((step: { field: string; status: string }) => [step.field, step.status]),
-      [["title", "read"], ["title", "read"]]);
+    assert.deepEqual(
+      result.trace.slice(2).map((step: { field: string; status: string }) => [step.field, step.status]),
+      [
+        ["title", "read"],
+        ["title", "read"],
+      ],
+    );
     assert.equal(result.reason, present ? "document_present_without_answer" : "completed_scoped_check");
     assert.equal(result.status, present ? "still_open" : "unresolvable_in_scope");
     assert.equal(result.missingItem?.name, present ? undefined : document);
@@ -972,8 +1425,10 @@ test("a completed title search recognizes both orders of the same official notic
 test("a publisher distinguishes shared aliases in a completed original title search", async (t) => {
   const subject = "Harbor Board";
   const document = subject + " final approval notice";
-  const entities = [{ id: "office-a", name: subject, aliases: ["HB"] },
-    { id: "office-b", name: "Hills Bureau", aliases: ["HB"] }];
+  const entities = [
+    { id: "office-a", name: subject, aliases: ["HB"] },
+    { id: "office-b", name: "Hills Bureau", aliases: ["HB"] },
+  ];
   const cases = [
     ["HB final approval notice", subject, true],
     [document, subject, true],
@@ -984,15 +1439,25 @@ test("a publisher distinguishes shared aliases in a completed original title sea
   ] as const;
   for (const [title, publisher, present] of cases) {
     const { base, request, question } = await approvedReplay(t, {
-      title, publisher, entities, subject, text: "This registry entry has no direct status statement.",
-      missing: "approval", prompt: "Where is the final approval notice for Harbor Board?",
+      title,
+      publisher,
+      entities,
+      subject,
+      text: "This registry entry has no direct status statement.",
+      missing: "approval",
+      prompt: "Where is the final approval notice for Harbor Board?",
     });
     const out = join(base, "out");
     await resolve(await request(["title"], 4, document), out, base);
     const [result] = await rows(join(out, "resolutions.jsonl"));
     assert.equal(result.id, question.id);
-    assert.deepEqual(result.trace.slice(2).map(({ field, status }: { field: string; status: string }) => [field, status]),
-      [["title", "read"], ["title", "read"]]);
+    assert.deepEqual(
+      result.trace.slice(2).map(({ field, status }: { field: string; status: string }) => [field, status]),
+      [
+        ["title", "read"],
+        ["title", "read"],
+      ],
+    );
     assert.equal(result.reason, present ? "document_present_without_answer" : "completed_scoped_check", title);
     assert.equal(result.status, present ? "still_open" : "unresolvable_in_scope");
     assert.equal(result.missingItem?.name, present ? undefined : document);
@@ -1027,12 +1492,20 @@ test("a shared acronym follows the approved identity evidence in its original se
     const text = prefix + scenario.line;
     const draft = scenario.line === draftQuote;
     const { base, request, question } = await approvedReplay(t, {
-      title: "Joint survey methods", subject, publisher: scenario.publisher,
-      entities: [{ id: "fiber-board", name: subject, aliases: ["FB"] }, { id: "flood-bureau", name: other, aliases: ["FB"] }],
+      title: "Joint survey methods",
+      subject,
+      publisher: scenario.publisher,
+      entities: [
+        { id: "fiber-board", name: subject, aliases: ["FB"] },
+        { id: "flood-bureau", name: other, aliases: ["FB"] },
+      ],
       text: draft ? published + text : text,
-      missing: "denominator", prompt: "What is the Fiber Board survey denominator?",
+      missing: "denominator",
+      prompt: "What is the Fiber Board survey denominator?",
       originText: "Fiber Board published a survey figure without its denominator.",
-      ...(draft ? { fact: { key: "denominator", value, role: "measurement-method", status: "unknown", quote: draftQuote } } : {}),
+      ...(draft
+        ? { fact: { key: "denominator", value, role: "measurement-method", status: "unknown", quote: draftQuote } }
+        : {}),
     });
     const out = join(base, "out");
     await resolve(await request(["text"], 3), out, base);
@@ -1041,7 +1514,10 @@ test("a shared acronym follows the approved identity evidence in its original se
     const report = JSON.parse(await readFile(join(out, "resolution-report.json"), "utf8"));
     assert.equal(resolution.id, question.id);
     assert.equal(report.spend.actual, 3);
-    assert.deepEqual(resolution.trace.map(({ phase }: { phase: string }) => phase), ["draft", "draft", "original"]);
+    assert.deepEqual(
+      resolution.trace.map(({ phase }: { phase: string }) => phase),
+      ["draft", "draft", "original"],
+    );
     assert.equal(resolution.trace.at(-1).status, "read");
     assert.equal(resolution.status, scenario.status, text);
     if (scenario.status === "resolved") {
@@ -1069,9 +1545,11 @@ test("a shared acronym follows the approved identity evidence in its original se
 test("an extracted denominator with two alternatives stays open", async (t) => {
   for (const value of ["137 surveyed staff and contractors", "137 surveyed staff or 170 surveyed staff"]) {
     const { base, request } = await approvedReplay(t, {
-      title: "Port A survey methods", subject: "Port A",
+      title: "Port A survey methods",
+      subject: "Port A",
       text: published + "The Port A exposure methods specify " + value + " per observation.",
-      missing: "denominator", prompt: "What exposure denominator did Port A use?",
+      missing: "denominator",
+      prompt: "What exposure denominator did Port A use?",
       fact: { key: "denominator", value, role: "measurement-method", status: "unknown" },
     });
     const [claim] = await rows(join(base, "extract/claims.jsonl"));
@@ -1091,12 +1569,22 @@ test("an extracted denominator with two alternatives stays open", async (t) => {
 });
 
 test("pending, unknown or alternative structured original denominators stay open", async (t) => {
-  for (const value of ["137 surveyed staff", "Pending", "TBD", "to be determined", "not yet determined",
-    "pending confirmation.", "unknown", "137 surveyed staff or 170 surveyed staff"]) {
+  for (const value of [
+    "137 surveyed staff",
+    "Pending",
+    "TBD",
+    "to be determined",
+    "not yet determined",
+    "pending confirmation.",
+    "unknown",
+    "137 surveyed staff or 170 surveyed staff",
+  ]) {
     const { base, request } = await approvedReplay(t, {
-      title: "Port A survey methods", subject: "Port A",
+      title: "Port A survey methods",
+      subject: "Port A",
       text: "These methods cover Port A exposure.\nPort A | denominator: " + value,
-      missing: "denominator", prompt: "What exposure denominator did Port A use?",
+      missing: "denominator",
+      prompt: "What exposure denominator did Port A use?",
     });
     const out = join(base, "out");
     await resolve(await request(["text"], 3), out, base);
@@ -1131,7 +1619,10 @@ test("exact original regulatory and legal status fields require an affirmative v
   for (const [missing, key, value, supported] of cases) {
     const statement = subject + " | " + key + ": " + value;
     const { base, request, question } = await approvedReplay(t, {
-      title: subject + " final approval notice", subject, missing, text: prefix + statement,
+      title: subject + " final approval notice",
+      subject,
+      missing,
+      text: prefix + statement,
       prompt: "What is the " + missing.replace("-", " ") + " of the Coast Standard?",
     });
     const out = join(base, "out");
@@ -1139,7 +1630,10 @@ test("exact original regulatory and legal status fields require an affirmative v
     const [answer] = await rows(join(out, "resolutions.jsonl"));
     const patches = await rows(join(out, "draft-patches.jsonl"));
     assert.equal(answer.id, question.id);
-    assert.deepEqual(answer.trace.map(({ phase }: { phase: string }) => phase), ["draft", "draft", "original"]);
+    assert.deepEqual(
+      answer.trace.map(({ phase }: { phase: string }) => phase),
+      ["draft", "draft", "original"],
+    );
     assert.equal(answer.trace.at(-1).status, "read");
     assert.equal(answer.missingItem, undefined);
     assert.equal(answer.status, supported ? "resolved" : "still_open");
@@ -1151,7 +1645,10 @@ test("exact original regulatory and legal status fields require an affirmative v
       assert.equal(patch.field, missing);
       assert.equal(patch.value, value);
       assert.deepEqual(patch.asOf, { role: "source", status: "known", precision: "month", value: "2026-11" });
-      assert.deepEqual([span.start, span.end, span.quote], [Buffer.byteLength(prefix), Buffer.byteLength(prefix + statement), statement]);
+      assert.deepEqual(
+        [span.start, span.end, span.quote],
+        [Buffer.byteLength(prefix), Buffer.byteLength(prefix + statement), statement],
+      );
     } else {
       assert.deepEqual(patches, []);
     }

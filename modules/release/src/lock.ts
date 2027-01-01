@@ -7,13 +7,18 @@ export async function locked<T>(directory: string, work: () => Promise<T> | T): 
   const windows = process.platform === "win32";
   const identity = sha256(windows ? directory.toLowerCase() : directory);
   const name = "ake-release-" + identity;
-  const address = windows ? { path: "\\\\.\\pipe\\" + name } : process.platform === "linux" ? { path: "\0" + name } :
-    { host: "127.0.0.1", port: 10000 + Number.parseInt(identity.slice(0, 8), 16) % 20000 };
+  const address = windows
+    ? { path: "\\\\.\\pipe\\" + name }
+    : process.platform === "linux"
+      ? { path: "\0" + name }
+      : { host: "127.0.0.1", port: 10000 + (Number.parseInt(identity.slice(0, 8), 16) % 20000) };
   const server = createServer((connection) => connection.destroy());
   await new Promise<void>((ready, fail) => {
     server.once("error", fail);
     server.listen({ ...address, exclusive: true }, ready);
-  }).catch(() => { throw new ReleaseError("release_busy", 4); });
+  }).catch(() => {
+    throw new ReleaseError("release_busy", 4);
+  });
   try {
     return await work();
   } finally {

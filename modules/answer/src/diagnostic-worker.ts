@@ -7,8 +7,8 @@ const input = JSON.parse(Buffer.concat(parts).toString("utf8")) as {
   sections: { pageId: string; claimId: string; markdown: string }[];
   probes: string[];
 };
-if (process.permission.has("fs.read") || process.permission.has("fs.write") ||
-    process.permission.has("child")) throw new Error("diagnostic_grant");
+if (process.permission.has("fs.read") || process.permission.has("fs.write") || process.permission.has("child"))
+  throw new Error("diagnostic_grant");
 for (const path of input.probes) {
   try {
     readFileSync(path);
@@ -17,5 +17,13 @@ for (const path of input.probes) {
     if ((error as NodeJS.ErrnoException).code !== "ERR_ACCESS_DENIED") throw error;
   }
 }
-process.stdout.write(JSON.stringify({ version: 1, kind: "wiki-only-diagnostic", verified: false,
-  scopeDigest: input.scopeDigest, sections: input.sections, deniedProbes: input.probes.length }));
+process.stdout.write(
+  JSON.stringify({
+    version: 1,
+    kind: "wiki-only-diagnostic",
+    verified: false,
+    scopeDigest: input.scopeDigest,
+    sections: input.sections,
+    deniedProbes: input.probes.length,
+  }),
+);

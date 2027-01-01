@@ -1,7 +1,29 @@
 import { canonical, contentDigest } from "../../../contracts/v1/src/index.ts";
-import { authorization, check, identifier, narrower, object, parseRequest, RegistryError, resolvePolicy, text } from "./policy.ts";
-import type { ApprovedDescriptors, Failure, LoadPolicy, Resolution, ResolveRequest, ResolvedScope,
-  SendPrompt, Trace, WikiPage, WikiQuery, WikiReader, WikiResult } from "./types.ts";
+import {
+  authorization,
+  check,
+  identifier,
+  narrower,
+  object,
+  parseRequest,
+  RegistryError,
+  resolvePolicy,
+  text,
+} from "./policy.ts";
+import type {
+  ApprovedDescriptors,
+  Failure,
+  LoadPolicy,
+  Resolution,
+  ResolveRequest,
+  ResolvedScope,
+  SendPrompt,
+  Trace,
+  WikiPage,
+  WikiQuery,
+  WikiReader,
+  WikiResult,
+} from "./types.ts";
 import { eligibleClaims, projectPage } from "./wiki.ts";
 
 export type * from "./types.ts";
@@ -57,7 +79,8 @@ export function createRegistry(descriptors: ApprovedDescriptors, readers: Readon
         check(prior && prior.subject === binding.subject && narrower(binding, prior), "denied", "follow_up_scope");
         trace.previousNamespace = prior.scope.namespace;
       }
-      trace.change = previous === undefined ? "initial" : previous.namespace === scope.namespace ? "unchanged" : "narrowed";
+      trace.change =
+        previous === undefined ? "initial" : previous.namespace === scope.namespace ? "unchanged" : "narrowed";
       trace.decision = "allowed";
       trace.namespace = scope.namespace;
       sessions.set(scope, { ...binding, scope, host, request: { ...request, revision: scope.scope.inputRevision } });
@@ -83,14 +106,28 @@ export function createRegistry(descriptors: ApprovedDescriptors, readers: Readon
         }
       }
       current();
-      check(object(options) && Object.keys(options).every((key) => ["tool", "question", "provider"].includes(key)), "invalid", "wiki_query");
+      check(
+        object(options) && Object.keys(options).every((key) => ["tool", "question", "provider"].includes(key)),
+        "invalid",
+        "wiki_query",
+      );
       const { tool, question, provider } = options;
-      check(identifier(tool) && Object.hasOwn(approved.tools, tool) && approved.tools[tool] === "wiki" &&
-        scope.scope.tools.includes(tool), "denied", "tool_scope");
+      check(
+        identifier(tool) &&
+          Object.hasOwn(approved.tools, tool) &&
+          approved.tools[tool] === "wiki" &&
+          scope.scope.tools.includes(tool),
+        "denied",
+        "tool_scope",
+      );
       check(text(question) && question.length <= limits.questionChars, "invalid", "question");
-      const outbound = provider === undefined ? undefined : scope.scope.outbound.find((rule) => rule.provider === provider);
-      check(provider === undefined || identifier(provider) && outbound && typeof sendPrompt === "function",
-        "denied", "provider_scope");
+      const outbound =
+        provider === undefined ? undefined : scope.scope.outbound.find((rule) => rule.provider === provider);
+      check(
+        provider === undefined || (identifier(provider) && outbound && typeof sendPrompt === "function"),
+        "denied",
+        "provider_scope",
+      );
       const reader = adapters.get(scope.adapterId);
       check(reader, "denied", "adapter_unavailable");
       trace.namespace = scope.namespace;

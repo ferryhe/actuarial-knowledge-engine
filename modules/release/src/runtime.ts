@@ -10,7 +10,13 @@ import { locked } from "./lock.ts";
 import type { Entry, File, Manifest, Mode, Pointer } from "./types.ts";
 
 type Grant = { scope: Scope; policyDigest: string };
-export type RuntimeSession = Readonly<{ kbId: string; candidateDigest: string; inputRevision: string; version: number; arm: Entry["arm"] }>;
+export type RuntimeSession = Readonly<{
+  kbId: string;
+  candidateDigest: string;
+  inputRevision: string;
+  version: number;
+  arm: Entry["arm"];
+}>;
 type Mounted = { pointer: Pointer; manifest: Manifest; directory: string; metadata: File[] };
 type Reader = {
   inventory: () => { files: File[]; metadata: File[] };
@@ -24,12 +30,20 @@ type Reader = {
 function readLocal<T>(path: string) {
   requireRelease(lstatSync(path, { throwIfNoEntry: false })?.isFile(), "runtime_unavailable");
   const bytes = readFileSync(path);
-  return { value: JSON.parse(bytes.toString("utf8")) as T, file: { path: basename(path), bytes: bytes.length, sha256: sha256(bytes) } };
+  return {
+    value: JSON.parse(bytes.toString("utf8")) as T,
+    file: { path: basename(path), bytes: bytes.length, sha256: sha256(bytes) },
+  };
 }
 
 // The host binds authorize to the authenticated request identity or #5 registry policy.
 // A reader receives operations and results only. The host owns OS credentials and the response boundary.
-export function createRuntime(mountRoot: string, mode: Mode, authorize: (kbId: string) => Grant | null, limits: ReadLimits) {
+export function createRuntime(
+  mountRoot: string,
+  mode: Mode,
+  authorize: (kbId: string) => Grant | null,
+  limits: ReadLimits,
+) {
   const readLimits = structuredClone(limits);
   const sessions = new WeakMap<RuntimeSession, Mounted>();
 
@@ -40,21 +54,40 @@ export function createRuntime(mountRoot: string, mode: Mode, authorize: (kbId: s
     const root = join(mountRoot, kbId);
     const { value: pointer, file: pointerFile } = readLocal<Pointer>(join(root, "active.json"));
     const entry = pointer.active;
-    requireRelease(pointer.kbId === kbId && pointer.mode === mode && entry && hash(entry.projectionDigest) &&
-      !pointer.revoked.includes(entry.candidateDigest) && validUntil(entry.expiresAt), "runtime_unavailable");
+    requireRelease(
+      pointer.kbId === kbId &&
+        pointer.mode === mode &&
+        entry &&
+        hash(entry.projectionDigest) &&
+        !pointer.revoked.includes(entry.candidateDigest) &&
+        validUntil(entry.expiresAt),
+      "runtime_unavailable",
+    );
     const directory = join(root, "snapshots", entry.projectionDigest);
     const { value: manifest, file: manifestFile } = readLocal<Manifest>(join(directory, "manifest.json"));
-    requireRelease(manifestFile.sha256 === entry.projectionDigest && manifest.kbId === kbId &&
-      manifest.candidateDigest === entry.candidateDigest && manifest.mode === mode && manifest.policyDigest === grant.policyDigest &&
-      (entry.arm === "A" || entry.arm === "B") && manifest.arm === entry.arm &&
-      scopeDigest(manifest.scope) === scopeDigest(grant.scope), "runtime_access");
+    requireRelease(
+      manifestFile.sha256 === entry.projectionDigest &&
+        manifest.kbId === kbId &&
+        manifest.candidateDigest === entry.candidateDigest &&
+        manifest.mode === mode &&
+        manifest.policyDigest === grant.policyDigest &&
+        (entry.arm === "A" || entry.arm === "B") &&
+        manifest.arm === entry.arm &&
+        scopeDigest(manifest.scope) === scopeDigest(grant.scope),
+      "runtime_access",
+    );
     return { pointer, manifest, directory, metadata: [pointerFile, manifestFile] };
   }
 
   function open(kbId: string): RuntimeSession {
     const mount = live(kbId);
-    const session = Object.freeze({ kbId, candidateDigest: mount.manifest.candidateDigest,
-      inputRevision: mount.manifest.scope.inputRevision, version: mount.pointer.version, arm: mount.pointer.active!.arm });
+    const session = Object.freeze({
+      kbId,
+      candidateDigest: mount.manifest.candidateDigest,
+      inputRevision: mount.manifest.scope.inputRevision,
+      version: mount.pointer.version,
+      arm: mount.pointer.active!.arm,
+    });
     sessions.set(session, mount);
     return session;
   }
@@ -63,10 +96,13 @@ export function createRuntime(mountRoot: string, mode: Mode, authorize: (kbId: s
     const known = sessions.get(session);
     requireRelease(known, "runtime_session");
     const current = live(session.kbId);
-    requireRelease(current.pointer.version === session.version &&
-      current.pointer.active?.projectionDigest === known.pointer.active?.projectionDigest &&
-      current.pointer.active?.releaseDigest === known.pointer.active?.releaseDigest &&
-      current.pointer.active?.arm === session.arm, "runtime_session_changed");
+    requireRelease(
+      current.pointer.version === session.version &&
+        current.pointer.active?.projectionDigest === known.pointer.active?.projectionDigest &&
+        current.pointer.active?.releaseDigest === known.pointer.active?.releaseDigest &&
+        current.pointer.active?.arm === session.arm,
+      "runtime_session_changed",
+    );
     return current;
   }
 
@@ -91,24 +127,27 @@ export function createRuntime(mountRoot: string, mode: Mode, authorize: (kbId: s
         const current = currentMount(session);
         return structuredClone({ files: current.manifest.files, metadata: current.metadata });
       },
-      read: (path) => guarded(async () => {
-        requireRelease(typeof path === "string" && runtimeFile(path), "runtime_path_denied");
-        const file = manifest.files.find((item) => item.path === path);
-        requireRelease(file, "runtime_path_denied");
-        const bytes = await regular(join(directory, path));
-        requireRelease(bytes.length === file.bytes && sha256(bytes) === file.sha256, "runtime_bytes_changed");
-        return bytes;
-      }),
+      read: (path) =>
+        guarded(async () => {
+          requireRelease(typeof path === "string" && runtimeFile(path), "runtime_path_denied");
+          const file = manifest.files.find((item) => item.path === path);
+          requireRelease(file, "runtime_path_denied");
+          const bytes = await regular(join(directory, path));
+          requireRelease(bytes.length === file.bytes && sha256(bytes) === file.sha256, "runtime_bytes_changed");
+          return bytes;
+        }),
       searchRecords: (terms) => guarded(() => searchRecords(query, originals, terms)),
       readEvidence: (request) => guarded(() => readEvidence(query, originals, request)),
-      searchWiki: (terms) => guarded(() => {
-        requireRelease(wiki, "runtime_arm_denied");
-        return searchWiki(query, wiki, terms);
-      }),
-      readSection: (section) => guarded(() => {
-        requireRelease(wiki, "runtime_arm_denied");
-        return readSection(query, wiki, section);
-      }),
+      searchWiki: (terms) =>
+        guarded(() => {
+          requireRelease(wiki, "runtime_arm_denied");
+          return searchWiki(query, wiki, terms);
+        }),
+      readSection: (section) =>
+        guarded(() => {
+          requireRelease(wiki, "runtime_arm_denied");
+          return readSection(query, wiki, section);
+        }),
     };
     const result = await respond(Object.freeze(reader));
     assertCurrent(session);

@@ -5,10 +5,14 @@ import { contentDigest, recordId } from "../../../contracts/v1/src/index.ts";
 import { createRegistry } from "../src/index.ts";
 import type { ApprovedDescriptors, Profile, RegistryPolicy, ResolveRequest, WikiReader } from "../src/index.ts";
 
-const fixture = JSON.parse(readFileSync(new URL("../fixtures/policy/demo.json", import.meta.url), "utf8")) as
-  { approved: ApprovedDescriptors; policy: RegistryPolicy };
+const fixture = JSON.parse(readFileSync(new URL("../fixtures/policy/demo.json", import.meta.url), "utf8")) as {
+  approved: ApprovedDescriptors;
+  policy: RegistryPolicy;
+};
 const third = JSON.parse(readFileSync(new URL("../fixtures/profiles/third.json", import.meta.url), "utf8")) as Profile;
-const other = JSON.parse(readFileSync(new URL("../fixtures/profiles/actuarial-ai.json", import.meta.url), "utf8")) as Profile;
+const other = JSON.parse(
+  readFileSync(new URL("../fixtures/profiles/actuarial-ai.json", import.meta.url), "utf8"),
+) as Profile;
 const makePolicy = () => structuredClone(fixture.policy);
 const base = { version: 1, asOf: "2025-06-30" } satisfies ResolveRequest;
 
@@ -34,23 +38,51 @@ const newRef = { id: "correction", edition: "june", day: "2025-06-11", access: "
 function wiki() {
   const reads: string[][] = [];
   const reader: WikiReader = {
-    listPages: () => [{
-      id: "shared-page", claims: [
-        { ...oldRef, id: "old", kind: "report", dimensions: { sector: "life" }, sources: [oldRef] },
-        { ...newRef, id: "new", kind: "report", dimensions: { sector: "life" }, sources: [newRef] },
-        { ...oldRef, id: "unknown", day: "2025-03", kind: "report", dimensions: { sector: "life" }, sources: [oldRef] },
-        { ...oldRef, id: "hidden-citation", kind: "report", dimensions: { sector: "life" }, sources: [{ ...newRef, access: "private" }] },
-      ],
-    }],
+    listPages: () => [
+      {
+        id: "shared-page",
+        claims: [
+          { ...oldRef, id: "old", kind: "report", dimensions: { sector: "life" }, sources: [oldRef] },
+          { ...newRef, id: "new", kind: "report", dimensions: { sector: "life" }, sources: [newRef] },
+          {
+            ...oldRef,
+            id: "unknown",
+            day: "2025-03",
+            kind: "report",
+            dimensions: { sector: "life" },
+            sources: [oldRef],
+          },
+          {
+            ...oldRef,
+            id: "hidden-citation",
+            kind: "report",
+            dimensions: { sector: "life" },
+            sources: [{ ...newRef, access: "private" }],
+          },
+        ],
+      },
+    ],
     readClaims: (_scope, _page, ids) => {
       reads.push([...ids]);
-      return ids.map((id) => id === "old" ? {
-        id, title: "Mortality original", aliases: ["First report"], summary: "March summary", text: "Mortality report",
-        citations: [{ id: "original-citation", sourceId: "original" }],
-      } : {
-        id, title: "Mortality correction", aliases: ["Later alias"], summary: "Current summary",
-        text: "Mortality mortality correction value", citations: [{ id: "later-citation", sourceId: "correction" }],
-      });
+      return ids.map((id) =>
+        id === "old"
+          ? {
+              id,
+              title: "Mortality original",
+              aliases: ["First report"],
+              summary: "March summary",
+              text: "Mortality report",
+              citations: [{ id: "original-citation", sourceId: "original" }],
+            }
+          : {
+              id,
+              title: "Mortality correction",
+              aliases: ["Later alias"],
+              summary: "Current summary",
+              text: "Mortality mortality correction value",
+              citations: [{ id: "later-citation", sourceId: "correction" }],
+            },
+      );
     },
   };
   return { reader, reads };
@@ -59,11 +91,23 @@ function wiki() {
 test("configured pilot and arbitrary domains isolate identical questions and native IDs", async () => {
   const stubCalls: string[] = [];
   const stub = wiki().reader;
-  const registry = createRegistry(fixture.approved, new Map([
-    ["climate-archive", wiki().reader], ["ai-feed", wiki().reader], ["orchard-stub", {
-      ...stub, listPages: (scope) => { stubCalls.push(scope.scope.kbId); return stub.listPages(scope); },
-    }],
-  ]));
+  const registry = createRegistry(
+    fixture.approved,
+    new Map([
+      ["climate-archive", wiki().reader],
+      ["ai-feed", wiki().reader],
+      [
+        "orchard-stub",
+        {
+          ...stub,
+          listPages: (scope) => {
+            stubCalls.push(scope.scope.kbId);
+            return stub.listPages(scope);
+          },
+        },
+      ],
+    ]),
+  );
   const climate = makePolicy();
   const ai = makePolicy();
   switchProfile(ai, other);
@@ -74,12 +118,16 @@ test("configured pilot and arbitrary domains isolate identical questions and nat
   assert.equal(scopes[2].scope.adapterId, "orchard-stub");
   assert.equal(new Set(scopes.map(({ scope }) => scope.namespace)).size, 3);
   assert.notEqual(recordId("climate", "123", "v1"), recordId("actuarial-ai", "123", "v1"));
-  const queries = await Promise.all(scopes.map(({ scope }) =>
-    registry.queryWiki(scope, { tool: "search-wiki", question: "Mortality" })));
+  const queries = await Promise.all(
+    scopes.map(({ scope }) => registry.queryWiki(scope, { tool: "search-wiki", question: "Mortality" })),
+  );
   for (const result of queries) assert.equal(result.status, "ok");
   assert.deepEqual(stubCalls, ["orchard"]);
   const mismatch = createRegistry(fixture.approved, new Map([["climate-archive", wiki().reader]]));
-  const unbound = await mismatch.queryWiki(ready(mismatch, synthetic).scope, { tool: "search-wiki", question: "Mortality" });
+  const unbound = await mismatch.queryWiki(ready(mismatch, synthetic).scope, {
+    tool: "search-wiki",
+    question: "Mortality",
+  });
   assert.equal(unbound.status, "denied");
   assert.equal(unbound.reason, "adapter_unavailable");
   assert.deepEqual(unbound.trace.dispatch, []);
@@ -118,32 +166,72 @@ test("public, token, local candidate and denied routes are explicit in the trace
 test("denies malformed input and every scope expansion before evidence, provider or cache dispatch", async () => {
   const registry = createRegistry(fixture.approved);
   const policy = makePolicy();
-  const prior = ready(registry, policy, { ...base, asOf: "2025-03-31", edition: "march", visibility: ["public"] }).scope;
+  const prior = ready(registry, policy, {
+    ...base,
+    asOf: "2025-03-31",
+    edition: "march",
+    visibility: ["public"],
+  }).scope;
   const bad: { request: unknown; edit?: (policy: RegistryPolicy) => void; prior?: typeof prior; reason: string }[] = [
     { request: { ...base, kbId: "forged" }, reason: "site_kb" },
     { request: { ...base, revision: "missing" }, reason: "site_revision" },
-    { request: { ...base, revision: "missing" }, edit: (p) => {
-      p.site.allowedRevisions = [p.site.activeRevision, "missing"];
-    }, reason: "revision_unavailable" },
-    { request: base, edit: (p) => { p.revisions[0].status = "revoked"; }, reason: "revision_revoked" },
-    { request: base, edit: (p) => { p.revisions[0].kbId = "other-kb"; }, reason: "revision_unavailable" },
-    { request: base, edit: (p) => { p.principal.grants[0].revision = "some-other-revision"; }, reason: "revision_grant" },
-    { request: base, edit: (p) => {
-      p.principal.authorization = "public";
-      p.revisions[0].mode = "candidate";
-      p.principal.grants[0].mode = "candidate";
-    }, reason: "revision_grant" },
+    {
+      request: { ...base, revision: "missing" },
+      edit: (p) => {
+        p.site.allowedRevisions = [p.site.activeRevision, "missing"];
+      },
+      reason: "revision_unavailable",
+    },
+    {
+      request: base,
+      edit: (p) => {
+        p.revisions[0].status = "revoked";
+      },
+      reason: "revision_revoked",
+    },
+    {
+      request: base,
+      edit: (p) => {
+        p.revisions[0].kbId = "other-kb";
+      },
+      reason: "revision_unavailable",
+    },
+    {
+      request: base,
+      edit: (p) => {
+        p.principal.grants[0].revision = "some-other-revision";
+      },
+      reason: "revision_grant",
+    },
+    {
+      request: base,
+      edit: (p) => {
+        p.principal.authorization = "public";
+        p.revisions[0].mode = "candidate";
+        p.principal.grants[0].mode = "candidate";
+      },
+      reason: "revision_grant",
+    },
     { request: { ...base, tools: ["made-up"] }, reason: "tool_scope" },
-    { request: { ...base, edition: "march", asOf: "2025-03-31", visibility: ["public", "restricted"] }, prior, reason: "follow_up_scope" },
+    {
+      request: { ...base, edition: "march", asOf: "2025-03-31", visibility: ["public", "restricted"] },
+      prior,
+      reason: "follow_up_scope",
+    },
     { request: { ...base, asOf: "2025-03-31", visibility: ["public"] }, prior, reason: "follow_up_scope" },
     { request: { ...base, path: "../../private" }, reason: "request" },
     { request: { ...base, edition: "../../private" }, reason: "request" },
     { request: { ...base, dimensions: { unknown: ["value"] } }, reason: "filter_scope" },
-    { request: { ...base, visibility: ["restricted"] }, edit: (p) => {
-      p.principal.authorization = "public";
-    }, reason: "visibility_scope" },
+    {
+      request: { ...base, visibility: ["restricted"] },
+      edit: (p) => {
+        p.principal.authorization = "public";
+      },
+      reason: "visibility_scope",
+    },
     ...["2025-06", "2025-02-29", "06/30/2025", "2025-06-30T00:00:00Z", "0000-06-30"].map((asOf) => ({
-      request: { ...base, asOf }, reason: "request",
+      request: { ...base, asOf },
+      reason: "request",
     })),
   ];
   for (const { request, edit, prior, reason } of bad) {
@@ -176,8 +264,11 @@ test("cache namespace binds day, edition, role, profile, site and grants, with e
   const registry = createRegistry(fixture.approved);
   const policy = makePolicy();
   const initial = ready(registry, policy).scope;
-  for (const request of [{ ...base, asOf: "2025-06-29" }, { ...base, edition: "march" },
-    { ...base, dimensions: { sector: ["life"] } }]) {
+  for (const request of [
+    { ...base, asOf: "2025-06-29" },
+    { ...base, edition: "march" },
+    { ...base, dimensions: { sector: ["life"] } },
+  ]) {
     assert.notEqual(ready(registry, policy, request).scope.namespace, initial.namespace);
     const next = registry.resolve(() => policy, request, initial);
     assert.equal(next.status, "ok");
@@ -202,7 +293,9 @@ test("cache namespace binds day, edition, role, profile, site and grants, with e
 test("unset host policy fields preserve the effective scope and warm cache", async (t) => {
   const options = { tool: "search-wiki", question: "Mortality" };
   const permissionFields = {
-    edition: "march", recordKinds: ["report"], dimensions: { sector: ["life"] },
+    edition: "march",
+    recordKinds: ["report"],
+    dimensions: { sector: ["life"] },
     outbound: [{ provider: "replay", access: ["public"] }],
   };
   const targets = [
@@ -265,7 +358,9 @@ test("follow-ups stay within the previous effective edition inventory", async ()
 
   revision.editions.push("june");
   let providerCalls = 0;
-  const stale = await registry.queryWiki(previous, { ...options, provider: "replay" }, () => { providerCalls++; });
+  const stale = await registry.queryWiki(previous, { ...options, provider: "replay" }, () => {
+    providerCalls++;
+  });
   assert.equal(stale.status, "denied");
   assert.equal(stale.reason, "scope_changed");
   assert.deepEqual(stale.trace.dispatch, []);
@@ -318,9 +413,15 @@ test("claim-first projection stays isolated when a broader scope warms the cache
   assert.equal(history.pages[0].count, 1);
   assert.equal(history.pages[0].score, 1);
   assert.deepEqual(history.pages[0].aliases, ["First report"]);
-  assert.deepEqual(history.pages[0].citations.map(({ id }) => id), ["original-citation"]);
+  assert.deepEqual(
+    history.pages[0].citations.map(({ id }) => id),
+    ["original-citation"],
+  );
   assert.match(history.prompt, /Mortality original.*March summary|March summary.*Mortality original/);
-  assert.doesNotMatch(history.prompt, /Later alias|Current summary|later-citation|Mortality correction|correction value/);
+  assert.doesNotMatch(
+    history.prompt,
+    /Later alias|Current summary|later-citation|Mortality correction|correction value/,
+  );
   assert.deepEqual(reads, [["new", "old"], ["old"]]);
   assert.equal((await registry.queryWiki(old, options)).trace.dispatch.includes("cache-hit"), true);
   const narrowProvider = await registry.queryWiki(broad, { ...options, provider: "replay" }, (_id, prompt) => {
@@ -331,7 +432,9 @@ test("claim-first projection stays isolated when a broader scope warms the cache
   assert.equal(narrowProvider.trace.dispatch.at(-1), "provider");
 
   policy.revisions[0].status = "revoked";
-  const blocked = await registry.queryWiki(broad, { ...options, provider: "replay" }, () => assert.fail("revoked provider read"));
+  const blocked = await registry.queryWiki(broad, { ...options, provider: "replay" }, () =>
+    assert.fail("revoked provider read"),
+  );
   assert.equal(blocked.status, "denied");
   assert.deepEqual(blocked.trace.dispatch, []);
   policy.revisions[0].status = "available";
@@ -389,8 +492,11 @@ test("site rotation evicts every warm namespace for an observed revoked revision
   policy.revisions[0].status = "available";
   policy.site.activeRevision = original;
   const afterRollback = await Promise.all([broad, old].map((scope) => registry.queryWiki(scope, options)));
-  assert.deepEqual(afterRollback.map(({ trace }) => trace.dispatch), [miss, miss],
-    "replacement-only traffic must evict every namespace of the observed revoked revision");
+  assert.deepEqual(
+    afterRollback.map(({ trace }) => trace.dispatch),
+    [miss, miss],
+    "replacement-only traffic must evict every namespace of the observed revoked revision",
+  );
 });
 
 test("history excludes claim and citation editions outside the pinned inventory", async (t) => {
@@ -405,31 +511,47 @@ test("history excludes claim and citation editions outside the pinned inventory"
       const reads: string[][] = [];
       const prompts: string[] = [];
       const reader: WikiReader = {
-        listPages: () => [{
-          id: "history",
-          claims: [
-            { ...oldRef, id: "known", kind: "report", dimensions: { sector: "life" }, sources: [oldRef] },
-            { ...claim, id: "unlisted", kind: "report", dimensions: { sector: "life" }, sources: [source] },
-          ],
-        }],
+        listPages: () => [
+          {
+            id: "history",
+            claims: [
+              { ...oldRef, id: "known", kind: "report", dimensions: { sector: "life" }, sources: [oldRef] },
+              { ...claim, id: "unlisted", kind: "report", dimensions: { sector: "life" }, sources: [source] },
+            ],
+          },
+        ],
         readClaims: (_scope, _page, ids) => {
           reads.push([...ids]);
           return ids.map((id) => {
             const title = id === "known" ? "Mortality known edition" : "Mortality unlisted text";
-            return { id, title, summary: title, aliases: [], text: title,
-              citations: [{ id: id + "-citation", sourceId: id === "known" ? oldRef.id : source.id }] };
+            return {
+              id,
+              title,
+              summary: title,
+              aliases: [],
+              text: title,
+              citations: [{ id: id + "-citation", sourceId: id === "known" ? oldRef.id : source.id }],
+            };
           });
         },
       };
       const registry = createRegistry(fixture.approved, new Map([["climate-archive", reader]]));
       const scope = ready(registry, policy).scope;
       assert.equal(scope.filters.edition, null);
-      const result = await registry.queryWiki(scope, { tool: "search-wiki", question: "Mortality", provider: "replay" },
-        (_provider, prompt) => { prompts.push(prompt); });
+      const result = await registry.queryWiki(
+        scope,
+        { tool: "search-wiki", question: "Mortality", provider: "replay" },
+        (_provider, prompt) => {
+          prompts.push(prompt);
+        },
+      );
       assert.equal(result.status, "ok");
       assert.deepEqual(reads, [["known"]], "only in-inventory claim IDs may reach the reader");
       assert.equal(result.pages[0].count, 1);
-      assert.deepEqual(result.pages[0].citations.map(({ id }) => id), ["known-citation"]);
+      assert.deepEqual(
+        result.pages[0].citations.map(({ id }) => id),
+        ["known-citation"],
+      );
       assert.equal(prompts.length, 1);
       assert.match(prompts[0], /Mortality known edition/);
       assert.doesNotMatch(prompts[0], /unlisted/);
@@ -440,35 +562,55 @@ test("history excludes claim and citation editions outside the pinned inventory"
 test("excludes pages with unverifiable content and rechecks authorization before provider dispatch", async () => {
   const policy = makePolicy();
   const { reader } = wiki();
-  const unsafe: WikiReader = { ...reader, readClaims: () => [{
-    id: "hidden-citation", title: "secret", aliases: [], summary: "secret", text: "secret", citations: [],
-  }] };
+  const unsafe: WikiReader = {
+    ...reader,
+    readClaims: () => [
+      {
+        id: "hidden-citation",
+        title: "secret",
+        aliases: [],
+        summary: "secret",
+        text: "secret",
+        citations: [],
+      },
+    ],
+  };
   const unsafeRegistry = createRegistry(fixture.approved, new Map([["climate-archive", unsafe]]));
-  const omitted = await unsafeRegistry.queryWiki(ready(unsafeRegistry, policy).scope, { tool: "search-wiki", question: "secret" });
+  const omitted = await unsafeRegistry.queryWiki(ready(unsafeRegistry, policy).scope, {
+    tool: "search-wiki",
+    question: "secret",
+  });
   assert.equal(omitted.status, "ok");
   assert.deepEqual(omitted.pages, []);
-  const revoked: WikiReader = { ...reader, listPages: async (resolved) => {
-    policy.revisions[0].status = "revoked";
-    return reader.listPages(resolved);
-  } };
+  const revoked: WikiReader = {
+    ...reader,
+    listPages: async (resolved) => {
+      policy.revisions[0].status = "revoked";
+      return reader.listPages(resolved);
+    },
+  };
   const revokedRegistry = createRegistry(fixture.approved, new Map([["climate-archive", revoked]]));
-  const denied = await revokedRegistry.queryWiki(ready(revokedRegistry, policy).scope,
-    { tool: "search-wiki", question: "Mortality", provider: "replay" }, () => assert.fail("unexpected provider read"));
+  const denied = await revokedRegistry.queryWiki(
+    ready(revokedRegistry, policy).scope,
+    { tool: "search-wiki", question: "Mortality", provider: "replay" },
+    () => assert.fail("unexpected provider read"),
+  );
   assert.equal(denied.status, "denied");
   assert.deepEqual(denied.trace.dispatch, ["wiki-metadata"]);
 });
 
-
 test("excludes a page when an ineligible claim reuses an eligible claim ID", async () => {
   const policy = makePolicy();
   const reader: WikiReader = {
-    listPages: () => [{
-      id: "ambiguous",
-      claims: [
-        { ...oldRef, id: "reused", kind: "report", dimensions: { sector: "life" }, sources: [oldRef] },
-        { ...newRef, id: "reused", kind: "report", dimensions: { sector: "life" }, sources: [newRef] },
-      ],
-    }],
+    listPages: () => [
+      {
+        id: "ambiguous",
+        claims: [
+          { ...oldRef, id: "reused", kind: "report", dimensions: { sector: "life" }, sources: [oldRef] },
+          { ...newRef, id: "reused", kind: "report", dimensions: { sector: "life" }, sources: [newRef] },
+        ],
+      },
+    ],
     readClaims: () => assert.fail("ambiguous IDs do not identify authorized content"),
   };
   const registry = createRegistry(fixture.approved, new Map([["climate-archive", reader]]));

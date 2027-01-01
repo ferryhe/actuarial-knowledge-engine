@@ -16,8 +16,16 @@ export function providerEvidence(passage: Passage, scope: Scope) {
   const original = sourceOf.get(passage);
   if (!original) throw new ChatError("evidence");
   const { sourceId, sourceDigest, field, start, end } = passage.reference;
-  const span: EvidenceSpan = { kbId: scope.kbId, scopeDigest: scopeDigest(scope), id: contentDigest(passage.reference),
-    sourceId, sourceDigest, field, start, end };
+  const span: EvidenceSpan = {
+    kbId: scope.kbId,
+    scopeDigest: scopeDigest(scope),
+    id: contentDigest(passage.reference),
+    sourceId,
+    sourceDigest,
+    field,
+    start,
+    end,
+  };
   return { span, ...original };
 }
 
@@ -30,21 +38,37 @@ function lastDay(date: Source["date"]) {
 }
 
 export function isReference(value: unknown): value is Reference {
-  return exact(value, ["sourceId", "sourceDigest", "edition", "field", "start", "end", "quoteSha256"]) &&
-    digest(value.sourceId) && digest(value.sourceDigest) && digest(value.quoteSha256) &&
-    typeof value.edition === "string" && /^[a-z0-9][a-z0-9._:-]{0,127}$/iu.test(value.edition) &&
-    typeof value.field === "string" && /^[a-z][a-z0-9_]{0,127}$/iu.test(value.field) &&
-    natural(value.start) && natural(value.end) && value.end > value.start && value.end - value.start <= maxQuoteBytes;
+  return (
+    exact(value, ["sourceId", "sourceDigest", "edition", "field", "start", "end", "quoteSha256"]) &&
+    digest(value.sourceId) &&
+    digest(value.sourceDigest) &&
+    digest(value.quoteSha256) &&
+    typeof value.edition === "string" &&
+    /^[a-z0-9][a-z0-9._:-]{0,127}$/iu.test(value.edition) &&
+    typeof value.field === "string" &&
+    /^[a-z][a-z0-9_]{0,127}$/iu.test(value.field) &&
+    natural(value.start) &&
+    natural(value.end) &&
+    value.end > value.start &&
+    value.end - value.start <= maxQuoteBytes
+  );
 }
 
 const visible = (access: Source["access"], scope: Scope): access is "public" | "restricted" =>
   scope.visibility.some((entry) => entry === access);
 
-export function recordVisibility(recordId: string | null, classification: Readonly<RecordAccess> | undefined,
-                                 scope: Scope, approved: Readonly<Scope["visibility"]>) {
+export function recordVisibility(
+  recordId: string | null,
+  classification: Readonly<RecordAccess> | undefined,
+  scope: Scope,
+  approved: Readonly<Scope["visibility"]>,
+) {
   if (recordId === null) return [];
-  if (classification?.recordId === recordId && classification.inputRevision === scope.inputRevision &&
-      classification.inputRoot === scope.inputRoot) {
+  if (
+    classification?.recordId === recordId &&
+    classification.inputRevision === scope.inputRevision &&
+    classification.inputRoot === scope.inputRoot
+  ) {
     const { access } = classification;
     return visible(access, scope) && approved.includes(access) ? [access] : null;
   }
@@ -52,9 +76,16 @@ export function recordVisibility(recordId: string | null, classification: Readon
   return approved.every((access) => scope.visibility.includes(access)) ? approved : null;
 }
 
-export async function scopedReader(reader: Readonly<Reader>, scope: Scope, approvedVisibility: Readonly<Scope["visibility"]>,
-                                   filters: EffectiveFilters, editions: ReadonlySet<string>, classify: Site["classify"],
-                                   maxBytes: number, signal: AbortSignal) {
+export async function scopedReader(
+  reader: Readonly<Reader>,
+  scope: Scope,
+  approvedVisibility: Readonly<Scope["visibility"]>,
+  filters: EffectiveFilters,
+  editions: ReadonlySet<string>,
+  classify: Site["classify"],
+  maxBytes: number,
+  signal: AbortSignal,
+) {
   const files = reader.inventory().files.filter(({ path }) => path === sourcesPath || path === indexPath);
   if (files.length !== 2 || files.reduce((sum, file) => sum + file.bytes, 0) > maxBytes) throw new ChatError("reader");
   const [bytes, indexBytes] = await Promise.all([reader.read(sourcesPath), reader.read(indexPath)]);
@@ -69,16 +100,28 @@ export async function scopedReader(reader: Readonly<Reader>, scope: Scope, appro
     if (!line) continue;
     const source = JSON.parse(line) as Source;
     const day = lastDay(source.date);
-    if (source.kbId !== scope.kbId || source.inputRevision !== scope.inputRevision || source.publication !== "published" ||
-        !visible(source.access, scope) || !day || day > asOf || !editions.has(source.edition) ||
-        (filters.edition && source.edition !== filters.edition)) continue;
+    if (
+      source.kbId !== scope.kbId ||
+      source.inputRevision !== scope.inputRevision ||
+      source.publication !== "published" ||
+      !visible(source.access, scope) ||
+      !day ||
+      day > asOf ||
+      !editions.has(source.edition) ||
+      (filters.edition && source.edition !== filters.edition)
+    )
+      continue;
     const row = records.get(source.id);
     if (!row || (row.recordId !== null && !digest(row.recordId))) continue;
     const { recordId, recordDate } = row;
     if (recordDate?.status === "known" && recordDate.role !== "effective" && lastDay(recordDate) > asOf) continue;
     const metadata = classify(structuredClone(source), recordId);
-    if (!metadata || !filters.recordKinds.includes(metadata.recordKind) ||
-        !Object.entries(filters.dimensions).every(([key, allowed]) => allowed.includes(metadata.dimensions[key]))) continue;
+    if (
+      !metadata ||
+      !filters.recordKinds.includes(metadata.recordKind) ||
+      !Object.entries(filters.dimensions).every(([key, allowed]) => allowed.includes(metadata.dimensions[key]))
+    )
+      continue;
     const access = recordVisibility(recordId, metadata.recordAccess, scope, approvedVisibility);
     if (access) sources.set(source.id, { source, recordVisibility: access });
   }
@@ -88,7 +131,9 @@ export async function scopedReader(reader: Readonly<Reader>, scope: Scope, appro
     if (!original || !Object.hasOwn(original.source.fields, field)) return;
     const fieldAccess = original.source.fields[field].access;
     if (!visible(fieldAccess, scope)) return;
-    return [original.source.access, fieldAccess, ...original.recordVisibility].includes("restricted") ? "restricted" : "public";
+    return [original.source.access, fieldAccess, ...original.recordVisibility].includes("restricted")
+      ? "restricted"
+      : "public";
   }
 
   function passage(reference: Reference, quote: string, access: Passage["access"]) {
@@ -103,14 +148,27 @@ export async function scopedReader(reader: Readonly<Reader>, scope: Scope, appro
     const { sourceId, sourceDigest, edition, field, start, end, quoteSha256 } = reference;
     const permitted = access(sourceId, field);
     if (!permitted || sources.get(sourceId)?.source.edition !== edition) return null;
-    const result = await reader.readEvidence({ selector: { sourceId }, field, range: { start, end },
-      expected: { sourceDigest, quoteSha256 } });
+    const result = await reader.readEvidence({
+      selector: { sourceId },
+      field,
+      range: { start, end },
+      expected: { sourceDigest, quoteSha256 },
+    });
     signal.throwIfAborted();
     if (result.status !== "ok") return null;
     const { receipt, text } = result.value;
-    if (receipt.kbId !== scope.kbId || receipt.inputRevision !== scope.inputRevision || receipt.inputRoot !== scope.inputRoot ||
-        receipt.sourceId !== sourceId || receipt.edition !== edition || receipt.field !== field ||
-        receipt.start !== start || receipt.end !== end || receipt.quoteSha256 !== quoteSha256 || receipt.sourceDigest !== sourceDigest) {
+    if (
+      receipt.kbId !== scope.kbId ||
+      receipt.inputRevision !== scope.inputRevision ||
+      receipt.inputRoot !== scope.inputRoot ||
+      receipt.sourceId !== sourceId ||
+      receipt.edition !== edition ||
+      receipt.field !== field ||
+      receipt.start !== start ||
+      receipt.end !== end ||
+      receipt.quoteSha256 !== quoteSha256 ||
+      receipt.sourceDigest !== sourceDigest
+    ) {
       return null;
     }
     const recordDay = receipt.recordDate && lastDay(receipt.recordDate);
@@ -121,7 +179,14 @@ export async function scopedReader(reader: Readonly<Reader>, scope: Scope, appro
   const search: Search = async (text) => {
     signal.throwIfAborted();
     if (typeof text !== "string" || !text.trim() || text.length > 4000) return [];
-    const terms = [...new Set(text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [])];
+    const terms = [
+      ...new Set(
+        text
+          .normalize("NFKC")
+          .toLowerCase()
+          .match(/[\p{L}\p{M}\p{N}]+/gu) ?? [],
+      ),
+    ];
     const ranked = [];
     for (const [sourceId, { source }] of sources) {
       for (const [field, part] of Object.entries(source.fields)) {
@@ -141,7 +206,9 @@ export async function scopedReader(reader: Readonly<Reader>, scope: Scope, appro
       const { edition, sourceDigest, start, end, quoteSha256 } = read.value.receipt;
       const recordDay = read.value.receipt.recordDate && lastDay(read.value.receipt.recordDate);
       if (recordDay && read.value.receipt.recordDate?.role !== "effective" && recordDay > asOf) continue;
-      passages.push(passage({ sourceId, sourceDigest, edition, field, start, end, quoteSha256 }, read.value.text, permitted));
+      passages.push(
+        passage({ sourceId, sourceDigest, edition, field, start, end, quoteSha256 }, read.value.text, permitted),
+      );
     }
     return passages;
   };

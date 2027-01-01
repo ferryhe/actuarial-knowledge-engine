@@ -13,8 +13,12 @@ import type { ExtractRequest } from "../src/index.ts";
 
 const fixtures = fileURLToPath(new URL("../fixtures/", import.meta.url));
 const readJson = async (path: string) => JSON.parse(await readFile(path, "utf8"));
-const rows = async (path: string) => (await readFile(path, "utf8")).trimEnd().split("\n").filter(Boolean)
-  .map((line) => JSON.parse(line));
+const rows = async (path: string) =>
+  (await readFile(path, "utf8"))
+    .trimEnd()
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
 
 async function fixture(t: { after(fn: () => Promise<void>): void }) {
   const root = await mkdtemp(join(tmpdir(), "extract test "));
@@ -40,10 +44,29 @@ test("runs credential-free replay and reconstructs qualified evidence from origi
   const projection = claims.find((claim) => claim.text.includes("work-year"));
   const deadline = claims.find((claim) => claim.text.includes("feedback only"));
   const bilingual = claims.find((claim) => claim.text.includes("降雨"));
-  const { version, schema, stage, kbId, scope, inputRevision, schemaDigest, profileDigest, implementationVersion, parents } =
-    await readJson(join(out, result.manifest));
+  const {
+    version,
+    schema,
+    stage,
+    kbId,
+    scope,
+    inputRevision,
+    schemaDigest,
+    profileDigest,
+    implementationVersion,
+    parents,
+  } = await readJson(join(out, result.manifest));
   const expected: ArtifactIdentity = {
-    version, schema, stage, kbId, scope, inputRevision, schemaDigest, profileDigest, implementationVersion, parents,
+    version,
+    schema,
+    stage,
+    kbId,
+    scope,
+    inputRevision,
+    schemaDigest,
+    profileDigest,
+    implementationVersion,
+    parents,
   };
   const contractOut = join(root, "v1");
   const manifest = await writeArtifact(contractOut, expected, result.runId, [
@@ -61,9 +84,18 @@ test("runs credential-free replay and reconstructs qualified evidence from origi
     const fragment = await readJson(join(out, "draft", details.batchId + ".json"));
     assert.equal(fragment.source.id, spans.find((item) => item.id === details.primaryEvidenceId).sourceId);
     assert.ok(fragment.claims.some(({ id }: { id: string }) => id === claim.id));
-    const verifiedQuote = await readEvidence({ version: 1, schema: "ake-contracts/v1", artifactRoot: contractOut,
-      expected, expectedContentDigest: manifest.contentDigest, trustedScope: request.trustedScope,
-    }, root, spans.find((item) => item.id === details.primaryEvidenceId));
+    const verifiedQuote = await readEvidence(
+      {
+        version: 1,
+        schema: "ake-contracts/v1",
+        artifactRoot: contractOut,
+        expected,
+        expectedContentDigest: manifest.contentDigest,
+        trustedScope: request.trustedScope,
+      },
+      root,
+      spans.find((item) => item.id === details.primaryEvidenceId),
+    );
     assert.equal(verifiedQuote, claim.text);
   }
   assert.equal(projection.extensions["org.ake.extract"].details.denominator, "2,000 hours");
@@ -76,8 +108,9 @@ test("runs credential-free replay and reconstructs qualified evidence from origi
   assert.equal(bilingual.text, "降雨🌧为4毫米（rainfall 4 mm）");
   assert.deepEqual(bilingual.date, { status: "known", role: "observed", precision: "day", value: "2026-11-02" });
 
-  const question = (await rows(join(out, "open-questions.jsonl"))).find((row) =>
-    row.extensions["org.ake.extract"].missing === "denominator");
+  const question = (await rows(join(out, "open-questions.jsonl"))).find(
+    (row) => row.extensions["org.ake.extract"].missing === "denominator",
+  );
   assert.ok(question);
   assert.ok(question.evidenceIds.length);
   assert.ok(question.extensions["org.ake.extract"].candidateSourceIds.length);
@@ -100,23 +133,43 @@ test("runs credential-free replay and reconstructs qualified evidence from origi
       assert.notEqual(part.field, "privateNotes");
     }
   }
-  assert.ok(receipts.some((receipt) => receipt.parts.some((part: { field: string; start: number }) =>
-    part.field === "zzPadding" && part.start > 0)));
-  assert.ok(receipts.some((receipt) => receipt.parts.some((part: { field: string; start: number; end: number }) =>
-    part.field === "zzPadding" && part.start === 0 && part.end === 210)));
+  assert.ok(
+    receipts.some((receipt) =>
+      receipt.parts.some((part: { field: string; start: number }) => part.field === "zzPadding" && part.start > 0),
+    ),
+  );
+  assert.ok(
+    receipts.some((receipt) =>
+      receipt.parts.some(
+        (part: { field: string; start: number; end: number }) =>
+          part.field === "zzPadding" && part.start === 0 && part.end === 210,
+      ),
+    ),
+  );
 });
 
 test("binds original digests and scope before calling the provider", async (t) => {
   const { root, request } = await fixture(t);
-  const unexpected: typeof invokeClaude = async () => { assert.fail("provider called before validation"); };
+  const unexpected: typeof invokeClaude = async () => {
+    assert.fail("provider called before validation");
+  };
   for (const field of ["schema", "records", "sources", "reconciliation"] as const) {
     const changed = { ...request, [field]: { ...request[field], sha256: "0".repeat(64) } };
-    await assert.rejects(extract(changed, join(root, field), fixtures, unexpected),
-      (error: unknown) => error instanceof ExtractError && error.exitCode === 3);
+    await assert.rejects(
+      extract(changed, join(root, field), fixtures, unexpected),
+      (error: unknown) => error instanceof ExtractError && error.exitCode === 3,
+    );
   }
   const widened = { ...request, scope: { ...request.scope, visibility: ["public", "restricted"] as const } };
-  await assert.rejects(extract({ ...widened, scope: { ...widened.scope, visibility: [...widened.scope.visibility] } },
-    join(root, "scope"), fixtures, unexpected), (error: unknown) => error instanceof ExtractError && error.exitCode === 3);
+  await assert.rejects(
+    extract(
+      { ...widened, scope: { ...widened.scope, visibility: [...widened.scope.visibility] } },
+      join(root, "scope"),
+      fixtures,
+      unexpected,
+    ),
+    (error: unknown) => error instanceof ExtractError && error.exitCode === 3,
+  );
 });
 
 test("rejects two existing but mismatched adapter links before any provider call", async (t) => {
@@ -136,9 +189,15 @@ test("rejects two existing but mismatched adapter links before any provider call
     calls++;
     return invokeClaude(...args);
   };
-  await assert.rejects(extract({ ...request, records: recordPin, reconciliation: reconciliationPin },
-    join(root, "wrong-pair"), fixtures, model), (error: unknown) =>
-    error instanceof ExtractError && error.code === "record_source_identity");
+  await assert.rejects(
+    extract(
+      { ...request, records: recordPin, reconciliation: reconciliationPin },
+      join(root, "wrong-pair"),
+      fixtures,
+      model,
+    ),
+    (error: unknown) => error instanceof ExtractError && error.code === "record_source_identity",
+  );
   assert.equal(calls, 0);
 });
 
@@ -173,28 +232,39 @@ test("provider OK with shortened part coverage fails, then a clean replay is det
   const failed = await extract(request, join(root, "failed"), fixtures, model);
   assert.ok(truncated);
   assert.equal(failed.status, "failed");
-  const failedSource = (await rows(join(root, "failed", "coverage.jsonl"))).find(({ status, reason }) =>
-    status === "failed" && reason === "unconfirmed_parts");
+  const failedSource = (await rows(join(root, "failed", "coverage.jsonl"))).find(
+    ({ status, reason }) => status === "failed" && reason === "unconfirmed_parts",
+  );
   assert.ok(failedSource);
   assert.ok(failedSource.fields.some(({ verified }: { verified: boolean }) => !verified));
-  const badReads = (await rows(join(root, "failed", "read-receipts.jsonl"))).filter(({ sourceId }) =>
-    sourceId === failedSource.sourceId);
+  const badReads = (await rows(join(root, "failed", "read-receipts.jsonl"))).filter(
+    ({ sourceId }) => sourceId === failedSource.sourceId,
+  );
   const failedBatch = badReads.find(({ status, covered }) => status === "failed" && !covered);
   assert.ok(failedBatch);
   assert.ok(badReads.some(({ status }) => status === "complete"));
-  assert.ok((await rows(join(root, "failed", "claims.jsonl"))).every((row) =>
-    row.extensions["org.ake.extract"].sourceId !== failedSource.sourceId));
+  assert.ok(
+    (await rows(join(root, "failed", "claims.jsonl"))).every(
+      (row) => row.extensions["org.ake.extract"].sourceId !== failedSource.sourceId,
+    ),
+  );
 
   const replayPath = join(root, "truncated-replay.json");
   const replay = await readJson(join(fixtures, request.provider.replay.path));
   replay[failedBatch.batchId].response.stop_reason = "model_context_window_exceeded";
   const envelope = canonical(replay);
   await writeFile(replayPath, envelope);
-  const truncatedRequest = { ...request, provider: { ...request.provider, replay: { path: replayPath, sha256: sha256(envelope) } } };
+  const truncatedRequest = {
+    ...request,
+    provider: { ...request.provider, replay: { path: replayPath, sha256: sha256(envelope) } },
+  };
   const truncatedResult = await extract(truncatedRequest, join(root, "provider-truncated"), fixtures);
   assert.equal(truncatedResult.status, "failed");
-  assert.ok((await rows(join(root, "provider-truncated", "read-receipts.jsonl"))).some(({ batchId, reason, covered }) =>
-    batchId === failedBatch.batchId && reason === "truncated" && !covered));
+  assert.ok(
+    (await rows(join(root, "provider-truncated", "read-receipts.jsonl"))).some(
+      ({ batchId, reason, covered }) => batchId === failedBatch.batchId && reason === "truncated" && !covered,
+    ),
+  );
 
   const one = await extract(request, join(root, "one"), fixtures);
   const two = await extract(request, join(root, "two"), fixtures);
@@ -211,7 +281,10 @@ test("provider OK with shortened part coverage fails, then a clean replay is det
   const records = await flipped("records");
   const sources = await flipped("sources");
   const { contentDigest: _, ...prior } = await readJson(join(fixtures, request.reconciliation.path));
-  const reconciled = { ...prior, outputs: { ...prior.outputs, "records.jsonl": records.sha256, "sources.jsonl": sources.sha256 } };
+  const reconciled = {
+    ...prior,
+    outputs: { ...prior.outputs, "records.jsonl": records.sha256, "sources.jsonl": sources.sha256 },
+  };
   const bytes = canonical({ ...reconciled, contentDigest: contentDigest(reconciled) });
   const reconciliation = { path: join(root, "reconciled.json"), sha256: sha256(bytes) };
   await writeFile(reconciliation.path, bytes);
@@ -219,7 +292,10 @@ test("provider OK with shortened part coverage fails, then a clean replay is det
   const changed = await extract(shuffled, join(root, "shuffled"), fixtures);
   assert.equal(changed.status, "ok");
   for (const name of ["claims", "evidence", "open-questions", "coverage", "read-receipts"]) {
-    assert.deepEqual(await readFile(join(root, "one", name + ".jsonl")), await readFile(join(root, "shuffled", name + ".jsonl")));
+    assert.deepEqual(
+      await readFile(join(root, "one", name + ".jsonl")),
+      await readFile(join(root, "shuffled", name + ".jsonl")),
+    );
   }
 });
 
@@ -253,8 +329,9 @@ test("an exact quote cannot be relabeled as observed job losses or legal effect"
 
 test("keeps an explicitly measured amount despite a separate forecast comparator", async (t) => {
   const { root, request } = await fixture(t);
-  const [source] = (await rows(join(fixtures, request.sources.path)))
-    .filter(({ nativeKey }) => nativeKey.endsWith("/g-measurement"));
+  const [source] = (await rows(join(fixtures, request.sources.path))).filter(({ nativeKey }) =>
+    nativeKey.endsWith("/g-measurement"),
+  );
   const out = join(root, "measurement");
   const result = await extract({ ...request, sourceIds: [source.id] }, out, fixtures);
   assert.equal(result.status, "ok");
@@ -277,7 +354,9 @@ test("a feedback-only deadline cannot be relabeled as a confirmed effective date
   const out = join(root, "unconfirmed-effect");
   const result = await extract(request, out, fixtures, model);
   assert.equal(result.status, "failed");
-  const rejected = (await rows(join(out, "coverage.jsonl"))).find(({ nativeKey }) => nativeKey.endsWith("/b-consultation"));
+  const rejected = (await rows(join(out, "coverage.jsonl"))).find(({ nativeKey }) =>
+    nativeKey.endsWith("/b-consultation"),
+  );
   assert.equal(rejected.reason, "unverified_status");
 });
 
@@ -296,25 +375,46 @@ for (const role of ["effective", "observed"] as const) {
     const out = join(root, "wrong-date-role");
     const result = await extract(request, out, fixtures, model);
     assert.equal(result.status, "failed");
-    const rejected = (await rows(join(out, "coverage.jsonl"))).find(({ nativeKey }) => nativeKey.endsWith("/b-consultation"));
+    const rejected = (await rows(join(out, "coverage.jsonl"))).find(({ nativeKey }) =>
+      nativeKey.endsWith("/b-consultation"),
+    );
     assert.equal(rejected.reason, "invalid_as_of");
   });
 }
 
 const rainfall = "Gauges measured 80 mm of rainfall across the port region, compared with a forecast of 75 mm.";
 const claimsComparison = "North Coast insurers observed 27 storm claims against a forecast of 34 storm claims.";
-const equivalentEstimates = "The 2040 work-year estimates rise to 1.8 million full-time equivalents in the high scenario.";
+const equivalentEstimates =
+  "The 2040 work-year estimates rise to 1.8 million full-time equivalents in the high scenario.";
 const estimateComparison = "Port gauges measured 80 mm against an estimate of 75 mm.";
 const adoptionPending = "The proposed reporting rule has not yet been adopted. Consultation remains open.";
 const adoptedRule = "The board adopted the reporting rule, but the rule is not yet in force.";
 const postposedForecast = "Gauges measured 80 mm, above the 75 mm previously forecast for the area.";
-const datedRainfall = "After reviewing the regional weather report for the coast, gauges measured 80 mm of rain on 2026-11-02.";
+const datedRainfall =
+  "After reviewing the regional weather report for the coast, gauges measured 80 mm of rain on 2026-11-02.";
 type EvidenceFragment = { quote: string; field?: string };
-type StatusControl = [string, string, string, string, string, "ok" | "failed", boolean, {
-  title?: string; splitAt?: string; date?: EvidenceFragment[]; dateValue?: string; qualifiers?: { key: string; value: string }[];
-  supporting?: EvidenceFragment[]; reason?: string; role?: string; denominatorQuestion?: EvidenceFragment;
-  dateRole?: Claim["date"]["role"]; datePrecision?: "day" | "month" | "year";
-}?];
+type StatusControl = [
+  string,
+  string,
+  string,
+  string,
+  string,
+  "ok" | "failed",
+  boolean,
+  {
+    title?: string;
+    splitAt?: string;
+    date?: EvidenceFragment[];
+    dateValue?: string;
+    qualifiers?: { key: string; value: string }[];
+    supporting?: EvidenceFragment[];
+    reason?: string;
+    role?: string;
+    denominatorQuestion?: EvidenceFragment;
+    dateRole?: Claim["date"]["role"];
+    datePrecision?: "day" | "month" | "year";
+  }?,
+];
 const announcedEffect = "A signed decision states that the adopted reporting rule will take effect on 2027-02-19.";
 const activeEffect = "The adopted reporting rule was effective from 2026-11-22.";
 const proposedEffect = "The consultation proposes that the reporting rule would take effect on 2027-02-19 if adopted.";
@@ -329,246 +429,953 @@ const leadingDecimalChange = signedChange.replace("-5%", ".5%");
 const bilingualExposure = "北岸报告预计 23.7 million people exposed.";
 const scenarioExposure = "The projected exposure uses scenario RCP4.5.";
 const endpointControls: StatusControl[] = [
-  ["an ISO deadline as a shorter month endpoint", "Comments due 2027-02-19.", "Comments due 2027-02-19", "consultative", "",
-    "failed", false, { qualifiers: [{ key: "endpoint", value: "2027-02" }], reason: "unverified_qualifier" }],
-  ["an ISO deadline as a shorter year endpoint", "Comments due 2027-02-19.", "Comments due 2027-02-19", "consultative", "",
-    "failed", false, { qualifiers: [{ key: "endpoint", value: "2027" }], reason: "unverified_qualifier" }],
-  ["a shortened spelled month endpoint", "Comments due 19 February 2027.", "February 2027", "consultative", "",
-    "failed", false, { qualifiers: [{ key: "endpoint", value: "February 2027" }], reason: "unverified_qualifier" }],
-  ["a shortened Chinese month endpoint", "征求意见截止于2027年2月19日。", "2027年2月", "consultative", "",
-    "failed", false, { qualifiers: [{ key: "endpoint", value: "2027年2月" }], reason: "unverified_qualifier" }],
-  ["a complete month endpoint", "Comments due 2027-02.", "2027-02", "consultative", "", "ok", false,
-    { qualifiers: [{ key: "endpoint", value: "2027-02" }] }],
-  ["a complete year endpoint", "Comments due in 2027.", "2027", "consultative", "", "ok", false,
-    { qualifiers: [{ key: "endpoint", value: "2027" }] }],
-  ["a complete spelled month endpoint", "Comments due February 2027.", "February 2027", "consultative", "", "ok", false,
-    { qualifiers: [{ key: "endpoint", value: "February 2027" }] }],
-  ["a numeric non-date endpoint", "The spillway threshold is 100.5 mm.", "100.5 mm", "confirmed", "", "ok", false,
-    { qualifiers: [{ key: "endpoint", value: "100.5 mm" }] }],
-  ["a cropped numeric non-date endpoint", "The spillway threshold is 100.5 mm.", "100", "confirmed", "", "failed", false,
-    { qualifiers: [{ key: "endpoint", value: "100" }], reason: "unverified_qualifier" }],
+  [
+    "an ISO deadline as a shorter month endpoint",
+    "Comments due 2027-02-19.",
+    "Comments due 2027-02-19",
+    "consultative",
+    "",
+    "failed",
+    false,
+    { qualifiers: [{ key: "endpoint", value: "2027-02" }], reason: "unverified_qualifier" },
+  ],
+  [
+    "an ISO deadline as a shorter year endpoint",
+    "Comments due 2027-02-19.",
+    "Comments due 2027-02-19",
+    "consultative",
+    "",
+    "failed",
+    false,
+    { qualifiers: [{ key: "endpoint", value: "2027" }], reason: "unverified_qualifier" },
+  ],
+  [
+    "a shortened spelled month endpoint",
+    "Comments due 19 February 2027.",
+    "February 2027",
+    "consultative",
+    "",
+    "failed",
+    false,
+    { qualifiers: [{ key: "endpoint", value: "February 2027" }], reason: "unverified_qualifier" },
+  ],
+  [
+    "a shortened Chinese month endpoint",
+    "征求意见截止于2027年2月19日。",
+    "2027年2月",
+    "consultative",
+    "",
+    "failed",
+    false,
+    { qualifiers: [{ key: "endpoint", value: "2027年2月" }], reason: "unverified_qualifier" },
+  ],
+  [
+    "a complete month endpoint",
+    "Comments due 2027-02.",
+    "2027-02",
+    "consultative",
+    "",
+    "ok",
+    false,
+    { qualifiers: [{ key: "endpoint", value: "2027-02" }] },
+  ],
+  [
+    "a complete year endpoint",
+    "Comments due in 2027.",
+    "2027",
+    "consultative",
+    "",
+    "ok",
+    false,
+    { qualifiers: [{ key: "endpoint", value: "2027" }] },
+  ],
+  [
+    "a complete spelled month endpoint",
+    "Comments due February 2027.",
+    "February 2027",
+    "consultative",
+    "",
+    "ok",
+    false,
+    { qualifiers: [{ key: "endpoint", value: "February 2027" }] },
+  ],
+  [
+    "a numeric non-date endpoint",
+    "The spillway threshold is 100.5 mm.",
+    "100.5 mm",
+    "confirmed",
+    "",
+    "ok",
+    false,
+    { qualifiers: [{ key: "endpoint", value: "100.5 mm" }] },
+  ],
+  [
+    "a cropped numeric non-date endpoint",
+    "The spillway threshold is 100.5 mm.",
+    "100",
+    "confirmed",
+    "",
+    "failed",
+    false,
+    { qualifiers: [{ key: "endpoint", value: "100" }], reason: "unverified_qualifier" },
+  ],
 ];
 const statusControls: StatusControl[] = [
   ...endpointControls,
   ["measured value with a forecast comparator", rainfall, rainfall, "measured", "80 mm", "ok", false],
   ["forecast value within a comparison quote", rainfall, rainfall, "measured", "75 mm", "failed", false],
   ["forecast value after a UTF-8 part boundary", rainfall, "75 mm", "observed", "75 mm", "failed", true],
-  ["observed claims against a forecast", claimsComparison, "observed 27 storm claims", "observed", "27 storm claims", "ok", false],
-  ["forecast claims labeled observed", claimsComparison, "34 storm claims", "observed", "34 storm claims", "failed", false],
-  ["forecast claims labeled projected", claimsComparison, "34 storm claims", "projected", "34 storm claims", "ok", false],
-  ["work-year estimates labeled observed without a structured value", equivalentEstimates, equivalentEstimates,
-    "observed", "", "failed", false, { role: "observed-job-loss" }],
-  ["work-year estimates labeled observed with an exact value", equivalentEstimates, equivalentEstimates,
-    "observed", "1.8 million full-time equivalents", "failed", false, { role: "observed-job-loss" }],
-  ["work-year estimates labeled estimated", equivalentEstimates, equivalentEstimates, "estimated",
-    "1.8 million full-time equivalents", "ok", false],
-  ["an estimate comparator labeled observed", estimateComparison, estimateComparison, "observed", "75 mm", "failed", false],
-  ["measured value with an estimate comparator", estimateComparison, estimateComparison, "measured", "80 mm", "ok", false],
+  [
+    "observed claims against a forecast",
+    claimsComparison,
+    "observed 27 storm claims",
+    "observed",
+    "27 storm claims",
+    "ok",
+    false,
+  ],
+  [
+    "forecast claims labeled observed",
+    claimsComparison,
+    "34 storm claims",
+    "observed",
+    "34 storm claims",
+    "failed",
+    false,
+  ],
+  [
+    "forecast claims labeled projected",
+    claimsComparison,
+    "34 storm claims",
+    "projected",
+    "34 storm claims",
+    "ok",
+    false,
+  ],
+  [
+    "work-year estimates labeled observed without a structured value",
+    equivalentEstimates,
+    equivalentEstimates,
+    "observed",
+    "",
+    "failed",
+    false,
+    { role: "observed-job-loss" },
+  ],
+  [
+    "work-year estimates labeled observed with an exact value",
+    equivalentEstimates,
+    equivalentEstimates,
+    "observed",
+    "1.8 million full-time equivalents",
+    "failed",
+    false,
+    { role: "observed-job-loss" },
+  ],
+  [
+    "work-year estimates labeled estimated",
+    equivalentEstimates,
+    equivalentEstimates,
+    "estimated",
+    "1.8 million full-time equivalents",
+    "ok",
+    false,
+  ],
+  [
+    "an estimate comparator labeled observed",
+    estimateComparison,
+    estimateComparison,
+    "observed",
+    "75 mm",
+    "failed",
+    false,
+  ],
+  [
+    "measured value with an estimate comparator",
+    estimateComparison,
+    estimateComparison,
+    "measured",
+    "80 mm",
+    "ok",
+    false,
+  ],
   ["direct reading with a postposed forecast", postposedForecast, "80 mm", "measured", "80 mm", "ok", false],
   ["ordinary postposed forecast labeled observed", postposedForecast, "75 mm", "observed", "75 mm", "failed", false],
   ["split postposed forecast labeled observed", postposedForecast, "75 mm", "observed", "75 mm", "failed", true],
   ["split postposed forecast labeled projected", postposedForecast, "75 mm", "projected", "75 mm", "ok", true],
-  ["postposed direct measurement", "Models forecast 75 mm, below the 80 mm later measured at port.", "80 mm",
-    "measured", "80 mm", "ok", false],
+  [
+    "postposed direct measurement",
+    "Models forecast 75 mm, below the 80 mm later measured at port.",
+    "80 mm",
+    "measured",
+    "80 mm",
+    "ok",
+    false,
+  ],
   ["cropped negated adoption", adoptionPending, "adopted", "adopted", "", "failed", false],
   ["full negated adoption", adoptionPending, "not yet been adopted", "adopted", "", "failed", false],
   ["pending adoption", "The reporting rule has yet to be adopted.", "adopted", "adopted", "", "failed", false],
-  ["recommended adoption", "The proposed reporting rule should be adopted next year.", "adopted", "adopted", "", "failed", false],
+  [
+    "recommended adoption",
+    "The proposed reporting rule should be adopted next year.",
+    "adopted",
+    "adopted",
+    "",
+    "failed",
+    false,
+  ],
   ["adoption with a separate pending effective date", adoptedRule, "adopted", "adopted", "", "ok", false],
   ["adoption asserted as legal effect", adoptedRule, "adopted", "in-force", "", "failed", false],
   ["cropped negated legal effect", adoptedRule, "in force", "in-force", "", "failed", false],
-  ["future legal effect", "The reporting rule will be in force next year.", "in force", "in-force", "", "failed", false],
-  ["expected legal effect", "The reporting rule is expected to be in force next year.", "in force", "in-force", "", "failed", false],
+  [
+    "future legal effect",
+    "The reporting rule will be in force next year.",
+    "in force",
+    "in-force",
+    "",
+    "failed",
+    false,
+  ],
+  [
+    "expected legal effect",
+    "The reporting rule is expected to be in force next year.",
+    "in force",
+    "in-force",
+    "",
+    "failed",
+    false,
+  ],
   ["expired legal effect", "The reporting rule is no longer in force.", "in force", "in-force", "", "failed", false],
   ["established legal effect", "The reporting rule is now in force.", "in force", "in-force", "", "ok", false],
-  ["announced future effectiveness", announcedEffect, announcedEffect, "confirmed", "", "ok", false, {
-    role: "confirmed-effective-date", qualifiers: futureEndpoint,
-  }],
-  ["announced future effectiveness as already in force", announcedEffect, announcedEffect, "in-force", "", "failed", false, {
-    role: "confirmed-effective-date", qualifiers: futureEndpoint,
-  }],
-  ["proposed effectiveness", proposedEffect, proposedEffect, "proposed", "", "ok", false, {
-    role: "proposed-effective-date", qualifiers: futureEndpoint,
-  }],
-  ["proposed effectiveness labeled confirmed", proposedEffect, proposedEffect, "confirmed", "", "failed", false, {
-    role: "rule-effective-date", qualifiers: futureEndpoint,
-  }],
-  ["a proposed rule with definite-sounding future effectiveness", "The proposed reporting rule will take effect on 2027-02-19.",
-    "will take effect on 2027-02-19", "confirmed", "", "failed", false, {
-      role: "confirmed-effective-date", qualifiers: futureEndpoint,
-    }],
-  ["the wrong endpoint as the effective date", "The board met on 2026-11-22. " + announcedEffect, announcedEffect,
-    "confirmed", "", "failed", false, {
-      role: "confirmed-effective-date", supporting: [{ quote: "The board met on 2026-11-22. " }],
+  [
+    "announced future effectiveness",
+    announcedEffect,
+    announcedEffect,
+    "confirmed",
+    "",
+    "ok",
+    false,
+    {
+      role: "confirmed-effective-date",
+      qualifiers: futureEndpoint,
+    },
+  ],
+  [
+    "announced future effectiveness as already in force",
+    announcedEffect,
+    announcedEffect,
+    "in-force",
+    "",
+    "failed",
+    false,
+    {
+      role: "confirmed-effective-date",
+      qualifiers: futureEndpoint,
+    },
+  ],
+  [
+    "proposed effectiveness",
+    proposedEffect,
+    proposedEffect,
+    "proposed",
+    "",
+    "ok",
+    false,
+    {
+      role: "proposed-effective-date",
+      qualifiers: futureEndpoint,
+    },
+  ],
+  [
+    "proposed effectiveness labeled confirmed",
+    proposedEffect,
+    proposedEffect,
+    "confirmed",
+    "",
+    "failed",
+    false,
+    {
+      role: "rule-effective-date",
+      qualifiers: futureEndpoint,
+    },
+  ],
+  [
+    "a proposed rule with definite-sounding future effectiveness",
+    "The proposed reporting rule will take effect on 2027-02-19.",
+    "will take effect on 2027-02-19",
+    "confirmed",
+    "",
+    "failed",
+    false,
+    {
+      role: "confirmed-effective-date",
+      qualifiers: futureEndpoint,
+    },
+  ],
+  [
+    "the wrong endpoint as the effective date",
+    "The board met on 2026-11-22. " + announcedEffect,
+    announcedEffect,
+    "confirmed",
+    "",
+    "failed",
+    false,
+    {
+      role: "confirmed-effective-date",
+      supporting: [{ quote: "The board met on 2026-11-22. " }],
       qualifiers: [{ key: "endpoint", value: "2026-11-22" }],
-    }],
-  ["a date from adjacent authorized parts", datedRainfall, "80 mm", "measured", "80 mm", "ok", false, {
-    splitAt: "11-02", date: [{ quote: "11-02" }, { quote: "2026-" }],
-  }],
-  ["a day with an abbreviated archive month", "Gauges measured 80 mm on 22 Nov 2026.", "80 mm", "measured", "80 mm",
-    "ok", false, { date: [{ quote: "22 Nov 2026" }], dateValue: "2026-11-22" }],
-  ["a dotted publication day", "Published Nov. 22, 2026. Gauges measured 80 mm.", "80 mm", "measured", "80 mm",
-    "ok", false, { date: [{ quote: "Nov. 22, 2026" }], dateValue: "2026-11-22", dateRole: "published" }],
-  ["a dotted date shortened to its year", "Published Nov. 22, 2025. Gauges measured 80 mm.", "80 mm", "measured", "80 mm",
-    "failed", false, {
-      date: [{ quote: "2025" }], dateValue: "2025", dateRole: "published", datePrecision: "year", reason: "invalid_as_of",
-    }],
-  ["a cropped day with an observed label", "Observed on 2026-11-22: gauges measured 80 mm.", "80 mm", "measured",
-    "80 mm", "ok", false, { date: [{ quote: "2026-11-22" }], dateValue: "2026-11-22", dateRole: "observed" }],
-  ["an ISO day prefix reported as a month", "2026-11-02. 降雨🌧为4毫米（rainfall 4 mm）", "rainfall 4 mm", "observed",
-    "4 mm", "failed", false, {
-      date: [{ quote: "2026-11" }], dateValue: "2026-11", datePrecision: "month", reason: "invalid_as_of",
-    }],
-  ["an ISO day prefix reported as a year", "Published 2025-11-02. Gauges measured 80 mm.", "80 mm", "measured",
-    "80 mm", "failed", false, {
-      date: [{ quote: "2025" }], dateValue: "2025", datePrecision: "year", dateRole: "published", reason: "invalid_as_of",
-    }],
-  ["an ISO month prefix reported as a year", "Published 2025-11. Gauges measured 80 mm.", "80 mm", "measured",
-    "80 mm", "failed", false, {
-      date: [{ quote: "2025" }], dateValue: "2025", datePrecision: "year", dateRole: "published", reason: "invalid_as_of",
-    }],
-  ["a month-first English date reported as a year", "Published November 22, 2025. Gauges measured 80 mm.",
-    "80 mm", "measured", "80 mm", "failed", false, {
-      date: [{ quote: "2025" }], dateValue: "2025", datePrecision: "year", dateRole: "published", reason: "invalid_as_of",
-    }],
-  ["a Chinese day prefix reported as a year", "2025年11月22日. Gauges measured 80 mm.", "80 mm", "measured",
-    "80 mm", "failed", false, {
-      date: [{ quote: "2025" }], dateValue: "2025", datePrecision: "year", reason: "invalid_as_of",
-    }],
-  ["a complete ISO month", "Observed on 2026-11. Gauges measured 80 mm.", "80 mm", "measured",
-    "80 mm", "ok", false, { date: [{ quote: "2026-11" }], dateValue: "2026-11", datePrecision: "month" }],
-  ["a complete ISO year", "Published 2025. Gauges measured 80 mm.", "80 mm", "measured",
-    "80 mm", "ok", false, {
-      date: [{ quote: "2025" }], dateValue: "2025", datePrecision: "year", dateRole: "published",
-    }],
-  ["a spelled month clipped from a day", "Published 22 November 2026. Gauges measured 80 mm.", "80 mm", "measured",
-    "80 mm", "failed", false, {
-      date: [{ quote: "November 2026" }], dateValue: "2026-11", datePrecision: "month", dateRole: "published",
+    },
+  ],
+  [
+    "a date from adjacent authorized parts",
+    datedRainfall,
+    "80 mm",
+    "measured",
+    "80 mm",
+    "ok",
+    false,
+    {
+      splitAt: "11-02",
+      date: [{ quote: "11-02" }, { quote: "2026-" }],
+    },
+  ],
+  [
+    "a day with an abbreviated archive month",
+    "Gauges measured 80 mm on 22 Nov 2026.",
+    "80 mm",
+    "measured",
+    "80 mm",
+    "ok",
+    false,
+    { date: [{ quote: "22 Nov 2026" }], dateValue: "2026-11-22" },
+  ],
+  [
+    "a dotted publication day",
+    "Published Nov. 22, 2026. Gauges measured 80 mm.",
+    "80 mm",
+    "measured",
+    "80 mm",
+    "ok",
+    false,
+    { date: [{ quote: "Nov. 22, 2026" }], dateValue: "2026-11-22", dateRole: "published" },
+  ],
+  [
+    "a dotted date shortened to its year",
+    "Published Nov. 22, 2025. Gauges measured 80 mm.",
+    "80 mm",
+    "measured",
+    "80 mm",
+    "failed",
+    false,
+    {
+      date: [{ quote: "2025" }],
+      dateValue: "2025",
+      dateRole: "published",
+      datePrecision: "year",
       reason: "invalid_as_of",
-    }],
-  ["a complete spelled month", "Published November 2026. Gauges measured 80 mm.", "80 mm", "measured",
-    "80 mm", "ok", false, {
-      date: [{ quote: "November 2026" }], dateValue: "2026-11", datePrecision: "month", dateRole: "published",
-    }],
-  ["a cropped observed day mislabeled published", "Observed on 2026-11-22: gauges measured 80 mm.", "80 mm", "measured",
-    "80 mm", "failed", false, {
-      date: [{ quote: "2026-11-22" }], dateValue: "2026-11-22", dateRole: "published", reason: "invalid_as_of",
-    }],
-  ["a cropped effective day with affirmative wording", activeEffect, activeEffect, "confirmed", "", "ok", false, {
-    role: "confirmed-effective-date", date: [{ quote: "2026-11-22" }], dateValue: "2026-11-22", dateRole: "effective",
-  }],
-  ["a cropped published day followed by a pending effective date", "Published 2026-11-22 (effective date unknown).",
-    "Published 2026-11-22", "unknown", "", "failed", false, {
-      date: [{ quote: "2026-11-22" }], dateValue: "2026-11-22", dateRole: "effective", reason: "invalid_as_of",
-    }],
-  ["a neutral day from the source", "2026-11-22. Gauges measured 80 mm.", "80 mm", "measured", "80 mm", "ok", false, {
-    date: [{ quote: "2026-11-22" }], dateValue: "2026-11-22", dateRole: "source",
-  }],
-  ["a date assembled across a gap", datedRainfall.replace("2026-11", "2026-X11"), "80 mm", "measured", "80 mm",
-    "failed", false, { date: [{ quote: "2026-" }, { quote: "11-02" }], reason: "invalid_as_of" }],
-  ["a date assembled across fields", datedRainfall.replace("11-02.", ""), "80 mm", "measured", "80 mm", "failed", false, {
-    title: "11-02", date: [{ quote: "2026-" }, { quote: "11-02", field: "title" }], reason: "invalid_as_of",
-  }],
-  ["a qualifier from adjacent authorized parts", "Gauges measured 80 mm near North Coast.", "Gauges measured 80 mm near North",
-    "measured", "80 mm", "ok", false, {
-      splitAt: " Coast", supporting: [{ quote: " Coast" }], qualifiers: [{ key: "geography", value: "North Coast" }],
-    }],
-  ["a qualifier assembled across a gap", "Gauges measured 80 mm near North far from Coast.", "Gauges measured 80 mm near North",
-    "measured", "80 mm", "failed", false, {
-      supporting: [{ quote: " Coast" }], qualifiers: [{ key: "geography", value: "North Coast" }], reason: "unverified_qualifier",
-    }],
-  ["an amount from adjacent authorized parts", rainfall, "80", "measured", "80 mm", "ok", false, {
-    splitAt: " mm", supporting: [{ quote: " mm" }],
-  }],
-  ["the numeric boundary for a grouped denominator prefix", groupedDenominator, groupedDenominator, "observed", "4",
-    "failed", false, { qualifiers: [{ key: "denominator", value: "1" }], reason: "unverified_denominator" }],
-  ["the numeric boundary for a complete grouped denominator", groupedDenominator, groupedDenominator, "observed", "4",
-    "ok", false, { qualifiers: [{ key: "denominator", value: "1,000 properties" }] }],
-  ["the numeric boundary for a cropped denominator prefix", groupedDenominator, "per 1", "unknown", "",
-    "failed", false, { qualifiers: [{ key: "denominator", value: "1" }], reason: "unverified_denominator" }],
-  ["the numeric boundary for a decimal denominator prefix", decimalDenominator, decimalDenominator, "observed", "4",
-    "failed", false, { qualifiers: [{ key: "denominator", value: "1" }], reason: "unverified_denominator" }],
-  ["the numeric boundary for a complete decimal denominator", decimalDenominator, decimalDenominator, "observed", "4",
-    "ok", false, { qualifiers: [{ key: "denominator", value: "1.25 hectares" }] }],
-  ["the numeric boundary for a denominator before a clause comma", "The denominator is 1, and the camera was reset.",
-    "The denominator is 1,", "unknown", "", "ok", false, { qualifiers: [{ key: "denominator", value: "1" }] }],
-  ["a denominator from a neighboring metric statement",
+    },
+  ],
+  [
+    "a cropped day with an observed label",
+    "Observed on 2026-11-22: gauges measured 80 mm.",
+    "80 mm",
+    "measured",
+    "80 mm",
+    "ok",
+    false,
+    { date: [{ quote: "2026-11-22" }], dateValue: "2026-11-22", dateRole: "observed" },
+  ],
+  [
+    "an ISO day prefix reported as a month",
+    "2026-11-02. 降雨🌧为4毫米（rainfall 4 mm）",
+    "rainfall 4 mm",
+    "observed",
+    "4 mm",
+    "failed",
+    false,
+    {
+      date: [{ quote: "2026-11" }],
+      dateValue: "2026-11",
+      datePrecision: "month",
+      reason: "invalid_as_of",
+    },
+  ],
+  [
+    "an ISO day prefix reported as a year",
+    "Published 2025-11-02. Gauges measured 80 mm.",
+    "80 mm",
+    "measured",
+    "80 mm",
+    "failed",
+    false,
+    {
+      date: [{ quote: "2025" }],
+      dateValue: "2025",
+      datePrecision: "year",
+      dateRole: "published",
+      reason: "invalid_as_of",
+    },
+  ],
+  [
+    "an ISO month prefix reported as a year",
+    "Published 2025-11. Gauges measured 80 mm.",
+    "80 mm",
+    "measured",
+    "80 mm",
+    "failed",
+    false,
+    {
+      date: [{ quote: "2025" }],
+      dateValue: "2025",
+      datePrecision: "year",
+      dateRole: "published",
+      reason: "invalid_as_of",
+    },
+  ],
+  [
+    "a month-first English date reported as a year",
+    "Published November 22, 2025. Gauges measured 80 mm.",
+    "80 mm",
+    "measured",
+    "80 mm",
+    "failed",
+    false,
+    {
+      date: [{ quote: "2025" }],
+      dateValue: "2025",
+      datePrecision: "year",
+      dateRole: "published",
+      reason: "invalid_as_of",
+    },
+  ],
+  [
+    "a Chinese day prefix reported as a year",
+    "2025年11月22日. Gauges measured 80 mm.",
+    "80 mm",
+    "measured",
+    "80 mm",
+    "failed",
+    false,
+    {
+      date: [{ quote: "2025" }],
+      dateValue: "2025",
+      datePrecision: "year",
+      reason: "invalid_as_of",
+    },
+  ],
+  [
+    "a complete ISO month",
+    "Observed on 2026-11. Gauges measured 80 mm.",
+    "80 mm",
+    "measured",
+    "80 mm",
+    "ok",
+    false,
+    { date: [{ quote: "2026-11" }], dateValue: "2026-11", datePrecision: "month" },
+  ],
+  [
+    "a complete ISO year",
+    "Published 2025. Gauges measured 80 mm.",
+    "80 mm",
+    "measured",
+    "80 mm",
+    "ok",
+    false,
+    {
+      date: [{ quote: "2025" }],
+      dateValue: "2025",
+      datePrecision: "year",
+      dateRole: "published",
+    },
+  ],
+  [
+    "a spelled month clipped from a day",
+    "Published 22 November 2026. Gauges measured 80 mm.",
+    "80 mm",
+    "measured",
+    "80 mm",
+    "failed",
+    false,
+    {
+      date: [{ quote: "November 2026" }],
+      dateValue: "2026-11",
+      datePrecision: "month",
+      dateRole: "published",
+      reason: "invalid_as_of",
+    },
+  ],
+  [
+    "a complete spelled month",
+    "Published November 2026. Gauges measured 80 mm.",
+    "80 mm",
+    "measured",
+    "80 mm",
+    "ok",
+    false,
+    {
+      date: [{ quote: "November 2026" }],
+      dateValue: "2026-11",
+      datePrecision: "month",
+      dateRole: "published",
+    },
+  ],
+  [
+    "a cropped observed day mislabeled published",
+    "Observed on 2026-11-22: gauges measured 80 mm.",
+    "80 mm",
+    "measured",
+    "80 mm",
+    "failed",
+    false,
+    {
+      date: [{ quote: "2026-11-22" }],
+      dateValue: "2026-11-22",
+      dateRole: "published",
+      reason: "invalid_as_of",
+    },
+  ],
+  [
+    "a cropped effective day with affirmative wording",
+    activeEffect,
+    activeEffect,
+    "confirmed",
+    "",
+    "ok",
+    false,
+    {
+      role: "confirmed-effective-date",
+      date: [{ quote: "2026-11-22" }],
+      dateValue: "2026-11-22",
+      dateRole: "effective",
+    },
+  ],
+  [
+    "a cropped published day followed by a pending effective date",
+    "Published 2026-11-22 (effective date unknown).",
+    "Published 2026-11-22",
+    "unknown",
+    "",
+    "failed",
+    false,
+    {
+      date: [{ quote: "2026-11-22" }],
+      dateValue: "2026-11-22",
+      dateRole: "effective",
+      reason: "invalid_as_of",
+    },
+  ],
+  [
+    "a neutral day from the source",
+    "2026-11-22. Gauges measured 80 mm.",
+    "80 mm",
+    "measured",
+    "80 mm",
+    "ok",
+    false,
+    {
+      date: [{ quote: "2026-11-22" }],
+      dateValue: "2026-11-22",
+      dateRole: "source",
+    },
+  ],
+  [
+    "a date assembled across a gap",
+    datedRainfall.replace("2026-11", "2026-X11"),
+    "80 mm",
+    "measured",
+    "80 mm",
+    "failed",
+    false,
+    { date: [{ quote: "2026-" }, { quote: "11-02" }], reason: "invalid_as_of" },
+  ],
+  [
+    "a date assembled across fields",
+    datedRainfall.replace("11-02.", ""),
+    "80 mm",
+    "measured",
+    "80 mm",
+    "failed",
+    false,
+    {
+      title: "11-02",
+      date: [{ quote: "2026-" }, { quote: "11-02", field: "title" }],
+      reason: "invalid_as_of",
+    },
+  ],
+  [
+    "a qualifier from adjacent authorized parts",
+    "Gauges measured 80 mm near North Coast.",
+    "Gauges measured 80 mm near North",
+    "measured",
+    "80 mm",
+    "ok",
+    false,
+    {
+      splitAt: " Coast",
+      supporting: [{ quote: " Coast" }],
+      qualifiers: [{ key: "geography", value: "North Coast" }],
+    },
+  ],
+  [
+    "a qualifier assembled across a gap",
+    "Gauges measured 80 mm near North far from Coast.",
+    "Gauges measured 80 mm near North",
+    "measured",
+    "80 mm",
+    "failed",
+    false,
+    {
+      supporting: [{ quote: " Coast" }],
+      qualifiers: [{ key: "geography", value: "North Coast" }],
+      reason: "unverified_qualifier",
+    },
+  ],
+  [
+    "an amount from adjacent authorized parts",
+    rainfall,
+    "80",
+    "measured",
+    "80 mm",
+    "ok",
+    false,
+    {
+      splitAt: " mm",
+      supporting: [{ quote: " mm" }],
+    },
+  ],
+  [
+    "the numeric boundary for a grouped denominator prefix",
+    groupedDenominator,
+    groupedDenominator,
+    "observed",
+    "4",
+    "failed",
+    false,
+    { qualifiers: [{ key: "denominator", value: "1" }], reason: "unverified_denominator" },
+  ],
+  [
+    "the numeric boundary for a complete grouped denominator",
+    groupedDenominator,
+    groupedDenominator,
+    "observed",
+    "4",
+    "ok",
+    false,
+    { qualifiers: [{ key: "denominator", value: "1,000 properties" }] },
+  ],
+  [
+    "the numeric boundary for a cropped denominator prefix",
+    groupedDenominator,
+    "per 1",
+    "unknown",
+    "",
+    "failed",
+    false,
+    { qualifiers: [{ key: "denominator", value: "1" }], reason: "unverified_denominator" },
+  ],
+  [
+    "the numeric boundary for a decimal denominator prefix",
+    decimalDenominator,
+    decimalDenominator,
+    "observed",
+    "4",
+    "failed",
+    false,
+    { qualifiers: [{ key: "denominator", value: "1" }], reason: "unverified_denominator" },
+  ],
+  [
+    "the numeric boundary for a complete decimal denominator",
+    decimalDenominator,
+    decimalDenominator,
+    "observed",
+    "4",
+    "ok",
+    false,
+    { qualifiers: [{ key: "denominator", value: "1.25 hectares" }] },
+  ],
+  [
+    "the numeric boundary for a denominator before a clause comma",
+    "The denominator is 1, and the camera was reset.",
+    "The denominator is 1,",
+    "unknown",
+    "",
+    "ok",
+    false,
+    { qualifiers: [{ key: "denominator", value: "1" }] },
+  ],
+  [
+    "a denominator from a neighboring metric statement",
     "Port A gauges observed 4 mm of rainfall. Port B recorded 7 storm claims per 100 properties.",
-    "gauges observed 4 mm of rainfall", "observed", "4 mm", "failed", false, {
-      supporting: [{ quote: "7 storm claims per 100 properties" }], qualifiers: [{ key: "denominator", value: "100 properties" }],
+    "gauges observed 4 mm of rainfall",
+    "observed",
+    "4 mm",
+    "failed",
+    false,
+    {
+      supporting: [{ quote: "7 storm claims per 100 properties" }],
+      qualifiers: [{ key: "denominator", value: "100 properties" }],
       reason: "unverified_denominator",
-    }],
-  ["a denominator from a separately reported measurement in one sentence",
+    },
+  ],
+  [
+    "a denominator from a separately reported measurement in one sentence",
     "Port A gauges observed 4 mm of rainfall while Port B recorded 7 storm claims per 100 properties.",
-    "gauges observed 4 mm of rainfall", "observed", "4 mm", "failed", false, {
-      supporting: [{ quote: "7 storm claims per 100 properties" }], qualifiers: [{ key: "denominator", value: "100 properties" }],
+    "gauges observed 4 mm of rainfall",
+    "observed",
+    "4 mm",
+    "failed",
+    false,
+    {
+      supporting: [{ quote: "7 storm claims per 100 properties" }],
+      qualifiers: [{ key: "denominator", value: "100 properties" }],
       reason: "unverified_denominator",
-    }],
-  ["a denominator attached to the primary measurement",
+    },
+  ],
+  [
+    "a denominator attached to the primary measurement",
     "Port A gauges observed 4 mm of rainfall per gauge-day while Port B recorded 7 storm claims per 100 properties.",
-    "gauges observed 4 mm of rainfall per gauge-day", "observed", "4 mm", "ok", false, {
+    "gauges observed 4 mm of rainfall per gauge-day",
+    "observed",
+    "4 mm",
+    "ok",
+    false,
+    {
       qualifiers: [{ key: "denominator", value: "gauge-day" }],
-    }],
-  ["a denominator across adjacent authorized parts of the same measurement",
+    },
+  ],
+  [
+    "a denominator across adjacent authorized parts of the same measurement",
     "Port A gauges observed 4 mm of rainfall per gauge-day. Port B recorded 7 storm claims.",
-    "gauges observed 4 mm of rainfall", "observed", "4 mm", "ok", false, {
-      splitAt: " per gauge-day", supporting: [{ quote: " per gauge-day" }],
+    "gauges observed 4 mm of rainfall",
+    "observed",
+    "4 mm",
+    "ok",
+    false,
+    {
+      splitAt: " per gauge-day",
+      supporting: [{ quote: " per gauge-day" }],
       qualifiers: [{ key: "denominator", value: "gauge-day" }],
-    }],
-  ["a denominator in a cited method tied to the primary unit",
+    },
+  ],
+  [
+    "a denominator in a cited method tied to the primary unit",
     "The scenario estimates 4 FTE. Each FTE is lost hours divided by a standard year of 2,000 hours.",
-    "The scenario estimates 4 FTE", "estimated", "", "ok", false, {
+    "The scenario estimates 4 FTE",
+    "estimated",
+    "",
+    "ok",
+    false,
+    {
       supporting: [{ quote: "Each FTE is lost hours divided by a standard year of 2,000 hours" }],
-      qualifiers: [{ key: "units", value: "FTE" }, { key: "denominator", value: "2,000 hours" }],
-    }],
-  ["the numeric boundary for a grouped projected value prefix", groupedProjection, groupedProjection, "projected", "1",
-    "failed", false, { reason: "unverified_qualifier" }],
-  ["the numeric boundary for a complete grouped projected value", groupedProjection, groupedProjection, "projected",
-    "1,000 properties", "ok", false],
-  ["the numeric boundary for a cropped projected value prefix", groupedProjection, "projected 1", "projected", "1",
-    "failed", false, { reason: "unverified_qualifier" }],
-  ["the numeric boundary for a decimal projected amount prefix", decimalProjection, decimalProjection, "projected", "",
-    "failed", false, { qualifiers: [{ key: "amount", value: "1" }], reason: "unverified_qualifier" }],
-  ["the numeric boundary for an amount before a sentence period", "The model projected 1. It promised a full report.",
-    "The model projected 1.", "projected", "", "ok", false, { qualifiers: [{ key: "amount", value: "1" }] }],
-  ["a lost ASCII minus sign", signedChange, signedChange, "observed", "5%", "failed", false, { reason: "unverified_qualifier" }],
+      qualifiers: [
+        { key: "units", value: "FTE" },
+        { key: "denominator", value: "2,000 hours" },
+      ],
+    },
+  ],
+  [
+    "the numeric boundary for a grouped projected value prefix",
+    groupedProjection,
+    groupedProjection,
+    "projected",
+    "1",
+    "failed",
+    false,
+    { reason: "unverified_qualifier" },
+  ],
+  [
+    "the numeric boundary for a complete grouped projected value",
+    groupedProjection,
+    groupedProjection,
+    "projected",
+    "1,000 properties",
+    "ok",
+    false,
+  ],
+  [
+    "the numeric boundary for a cropped projected value prefix",
+    groupedProjection,
+    "projected 1",
+    "projected",
+    "1",
+    "failed",
+    false,
+    { reason: "unverified_qualifier" },
+  ],
+  [
+    "the numeric boundary for a decimal projected amount prefix",
+    decimalProjection,
+    decimalProjection,
+    "projected",
+    "",
+    "failed",
+    false,
+    { qualifiers: [{ key: "amount", value: "1" }], reason: "unverified_qualifier" },
+  ],
+  [
+    "the numeric boundary for an amount before a sentence period",
+    "The model projected 1. It promised a full report.",
+    "The model projected 1.",
+    "projected",
+    "",
+    "ok",
+    false,
+    { qualifiers: [{ key: "amount", value: "1" }] },
+  ],
+  [
+    "a lost ASCII minus sign",
+    signedChange,
+    signedChange,
+    "observed",
+    "5%",
+    "failed",
+    false,
+    { reason: "unverified_qualifier" },
+  ],
   ["a complete ASCII signed value", signedChange, signedChange, "observed", "-5%", "ok", false],
-  ["a cropped Unicode minus sign", unicodeSignedChange, "5%", "observed", "5%", "failed", false, {
-    reason: "unverified_qualifier",
-  }],
+  [
+    "a cropped Unicode minus sign",
+    unicodeSignedChange,
+    "5%",
+    "observed",
+    "5%",
+    "failed",
+    false,
+    {
+      reason: "unverified_qualifier",
+    },
+  ],
   ["a complete Unicode signed value", unicodeSignedChange, unicodeSignedChange, "observed", "−5%", "ok", false],
-  ["a lost plus sign", "Exposure rose by +5%.", "5%", "observed", "5%", "failed", false, { reason: "unverified_qualifier" }],
+  [
+    "a lost plus sign",
+    "Exposure rose by +5%.",
+    "5%",
+    "observed",
+    "5%",
+    "failed",
+    false,
+    { reason: "unverified_qualifier" },
+  ],
   ["a complete value with a plus sign", "Exposure rose by +5%.", "+5%", "observed", "+5%", "ok", false],
-  ["a lost leading decimal point", leadingDecimalChange, leadingDecimalChange, "observed", "5%", "failed", false, {
-    reason: "unverified_qualifier",
-  }],
-  ["a complete value with a leading decimal point", leadingDecimalChange, leadingDecimalChange, "observed", ".5%", "ok", false],
-  ["a complete hyphenated range", "The model projected a change from 5-10%.", "5-10%", "projected", "5-10%", "ok", false],
-  ["a numeric qualifier with a cropped metric decimal", bilingualExposure, bilingualExposure, "projected", "", "failed", false, {
-    qualifiers: [{ key: "metric", value: "23" }], reason: "unverified_qualifier",
-  }],
-  ["a numeric qualifier with the complete metric decimal", bilingualExposure, bilingualExposure, "projected", "", "ok", false, {
-    qualifiers: [{ key: "metric", value: "23.7 million people" }],
-  }],
-  ["a numeric qualifier with a truncated scenario code", scenarioExposure, scenarioExposure, "projected", "", "failed", false, {
-    qualifiers: [{ key: "scenario", value: "RCP4" }], reason: "unverified_qualifier",
-  }],
-  ["a numeric qualifier with the complete scenario code", scenarioExposure, scenarioExposure, "projected", "", "ok", false, {
-    qualifiers: [{ key: "scenario", value: "RCP4.5" }],
-  }],
-  ["a denominator question from split metric wording", "Gauges measured 80 mm at port.", "80", "measured", "80 mm",
-    "ok", false, { splitAt: " mm", supporting: [{ quote: " mm at port." }], denominatorQuestion: { quote: "mm at port" } }],
-  ["a denominator question on adjacent date wording", "2026-11-02 Gauges measured 80 mm at port.",
-    " Gauges measured 80 mm at port.", "measured", "80 mm", "failed", false, {
-      date: [{ quote: "2026-11-02" }], supporting: [{ quote: "2026-11-02" }],
-      denominatorQuestion: { quote: "2026-11-02" }, reason: "missing_denominator_question",
-    }],
-  ["a denominator question from the following unrelated sentence",
+  [
+    "a lost leading decimal point",
+    leadingDecimalChange,
+    leadingDecimalChange,
+    "observed",
+    "5%",
+    "failed",
+    false,
+    {
+      reason: "unverified_qualifier",
+    },
+  ],
+  [
+    "a complete value with a leading decimal point",
+    leadingDecimalChange,
+    leadingDecimalChange,
+    "observed",
+    ".5%",
+    "ok",
+    false,
+  ],
+  [
+    "a complete hyphenated range",
+    "The model projected a change from 5-10%.",
+    "5-10%",
+    "projected",
+    "5-10%",
+    "ok",
+    false,
+  ],
+  [
+    "a numeric qualifier with a cropped metric decimal",
+    bilingualExposure,
+    bilingualExposure,
+    "projected",
+    "",
+    "failed",
+    false,
+    {
+      qualifiers: [{ key: "metric", value: "23" }],
+      reason: "unverified_qualifier",
+    },
+  ],
+  [
+    "a numeric qualifier with the complete metric decimal",
+    bilingualExposure,
+    bilingualExposure,
+    "projected",
+    "",
+    "ok",
+    false,
+    {
+      qualifiers: [{ key: "metric", value: "23.7 million people" }],
+    },
+  ],
+  [
+    "a numeric qualifier with a truncated scenario code",
+    scenarioExposure,
+    scenarioExposure,
+    "projected",
+    "",
+    "failed",
+    false,
+    {
+      qualifiers: [{ key: "scenario", value: "RCP4" }],
+      reason: "unverified_qualifier",
+    },
+  ],
+  [
+    "a numeric qualifier with the complete scenario code",
+    scenarioExposure,
+    scenarioExposure,
+    "projected",
+    "",
+    "ok",
+    false,
+    {
+      qualifiers: [{ key: "scenario", value: "RCP4.5" }],
+    },
+  ],
+  [
+    "a denominator question from split metric wording",
+    "Gauges measured 80 mm at port.",
+    "80",
+    "measured",
+    "80 mm",
+    "ok",
+    false,
+    { splitAt: " mm", supporting: [{ quote: " mm at port." }], denominatorQuestion: { quote: "mm at port" } },
+  ],
+  [
+    "a denominator question on adjacent date wording",
+    "2026-11-02 Gauges measured 80 mm at port.",
+    " Gauges measured 80 mm at port.",
+    "measured",
+    "80 mm",
+    "failed",
+    false,
+    {
+      date: [{ quote: "2026-11-02" }],
+      supporting: [{ quote: "2026-11-02" }],
+      denominatorQuestion: { quote: "2026-11-02" },
+      reason: "missing_denominator_question",
+    },
+  ],
+  [
+    "a denominator question from the following unrelated sentence",
     "Gauges measured 80 mm at the port. The board approved a separate reporting rule.",
-    "Gauges measured 80 mm at the port.", "measured", "80 mm", "failed", false, {
+    "Gauges measured 80 mm at the port.",
+    "measured",
+    "80 mm",
+    "failed",
+    false,
+    {
       supporting: [{ quote: " The board approved a separate reporting rule." }],
-      denominatorQuestion: { quote: "The board approved a separate reporting rule." }, reason: "missing_denominator_question",
-    }],
+      denominatorQuestion: { quote: "The board approved a separate reporting rule." },
+      reason: "missing_denominator_question",
+    },
+  ],
 ];
 
 for (const [label, original, quote, status, amount, expected, split, options = {}] of statusControls) {
@@ -592,8 +1399,10 @@ for (const [label, original, quote, status, amount, expected, split, options = {
     request.sources = await pin("sources.jsonl", sources.map(canonical).join(""));
     const { contentDigest: _old, ...reconciliation } = await readJson(join(fixtures, request.reconciliation.path));
     reconciliation.outputs["sources.jsonl"] = request.sources.sha256;
-    request.reconciliation = await pin("reconciliation.json",
-      canonical({ ...reconciliation, contentDigest: contentDigest(reconciliation) }));
+    request.reconciliation = await pin(
+      "reconciliation.json",
+      canonical({ ...reconciliation, contentDigest: contentDigest(reconciliation) }),
+    );
     const splitAt = split ? quote : options.splitAt;
     if (splitAt) request.limits.maxPartBytes = Buffer.byteLength(original.slice(0, original.indexOf(splitAt)));
     const [batch, other] = plan(source, request).batches;
@@ -614,33 +1423,49 @@ for (const [label, original, quote, status, amount, expected, split, options = {
     const dateRole = options.dateRole ?? "observed";
     const datePrecision = options.datePrecision ?? "day";
     const question = options.denominatorQuestion && {
-      missing: "denominator", prompt: "What is the denominator for the cited measurement?",
-      priorityReason: "The denominator is needed to compare this value.", candidateSourceIds: [], targetFactIndices: [0],
+      missing: "denominator",
+      prompt: "What is the denominator for the cited measurement?",
+      priorityReason: "The denominator is needed to compare this value.",
+      candidateSourceIds: [],
+      targetFactIndices: [0],
       evidence: [cite(options.denominatorQuestion)],
     };
     response.content[0].text = JSON.stringify({
       reads: batch.parts.map(({ id, text }) => ({ partId: id, tail: Array.from(text).slice(-16).join("") })),
-      facts: [{
-        kind: question || options.qualifiers?.some(({ key }) => key === "denominator") ? "metric" : "claim",
-        role: options.role ?? (amount ? "reported-quantity" : "rule-status"), status,
-        asOf: date ? { role: dateRole, precision: datePrecision, value: dateValue, evidence: date }
-          : { role: "source", precision: "unknown", value: "", evidence: [] },
-        details: [...(options.qualifiers ?? []), ...(amount ? [{ key: "value", value: amount }] : []),
-          ...(question ? [{ key: "denominator", value: "unknown" }] : [])],
-        evidence: [{ quote }, ...(options.supporting ?? [])].map(cite),
-      }],
-      questions: question ? [question] : [], emptyReason: "",
+      facts: [
+        {
+          kind: question || options.qualifiers?.some(({ key }) => key === "denominator") ? "metric" : "claim",
+          role: options.role ?? (amount ? "reported-quantity" : "rule-status"),
+          status,
+          asOf: date
+            ? { role: dateRole, precision: datePrecision, value: dateValue, evidence: date }
+            : { role: "source", precision: "unknown", value: "", evidence: [] },
+          details: [
+            ...(options.qualifiers ?? []),
+            ...(amount ? [{ key: "value", value: amount }] : []),
+            ...(question ? [{ key: "denominator", value: "unknown" }] : []),
+          ],
+          evidence: [{ quote }, ...(options.supporting ?? [])].map(cite),
+        },
+      ],
+      questions: question ? [question] : [],
+      emptyReason: "",
     });
     const schema = await readFile(join(fixtures, request.schema.path), "utf8");
     const providerRequest = modelRequest(batch, source, request, schema);
     const probe = await invokeClaude(providerRequest, {
-      mode: "replay", replay: { requestDigest: "0".repeat(64), response }, metering: request.provider.metering,
+      mode: "replay",
+      replay: { requestDigest: "0".repeat(64), response },
+      metering: request.provider.metering,
     });
     assert.equal(probe.status, "replay_mismatch");
     assert.ok(probe.receipt);
-    request.provider.replay = await pin("replay.json", canonical({
-      [batch.id]: { requestDigest: probe.receipt.requestDigest, response },
-    }));
+    request.provider.replay = await pin(
+      "replay.json",
+      canonical({
+        [batch.id]: { requestDigest: probe.receipt.requestDigest, response },
+      }),
+    );
     request.sourceIds = [source.id];
     const out = join(root, "result");
     const result = await extract(request, out, fixtures);
@@ -661,9 +1486,17 @@ for (const [label, original, quote, status, amount, expected, split, options = {
         assert.ok(!claims[0].evidenceIds.includes(open.evidenceIds[0]));
       }
       if (date) {
-        assert.deepEqual(claims[0].date, { status: "known", role: dateRole, precision: datePrecision, value: dateValue });
+        assert.deepEqual(claims[0].date, {
+          status: "known",
+          role: dateRole,
+          precision: datePrecision,
+          value: dateValue,
+        });
         const spans = (await rows(join(out, "evidence.jsonl"))).filter(({ id }) => ext.asOfEvidenceIds.includes(id));
-        assert.deepEqual(spans.map(({ start, end }) => [start, end]).sort(), date.map(({ start, end }) => [start, end]).sort());
+        assert.deepEqual(
+          spans.map(({ start, end }) => [start, end]).sort(),
+          date.map(({ start, end }) => [start, end]).sort(),
+        );
       } else {
         assert.deepEqual(claims[0].date, { status: "unknown", role: "source" });
         assert.deepEqual(ext.asOfEvidenceIds, []);
@@ -679,15 +1512,17 @@ for (const [label, original, quote, status, amount, expected, split, options = {
 
 test("keeps distinct verified milestones from the same source span", async (t) => {
   const { root, request } = await fixture(t);
-  const [source] = (await rows(join(fixtures, request.sources.path)))
-    .filter(({ nativeKey }) => nativeKey.endsWith("/h-milestones"));
+  const [source] = (await rows(join(fixtures, request.sources.path))).filter(({ nativeKey }) =>
+    nativeKey.endsWith("/h-milestones"),
+  );
   const out = join(root, "milestones");
   const result = await extract({ ...request, sourceIds: [source.id] }, out, fixtures);
   assert.equal(result.status, "ok");
   const claims = await rows(join(out, "claims.jsonl"));
   assert.equal(new Set(claims.map(({ id }) => id)).size, 2);
-  const milestones = Object.fromEntries(claims.map(({ date, extensions }) =>
-    [extensions["org.ake.extract"].status, date.value]));
+  const milestones = Object.fromEntries(
+    claims.map(({ date, extensions }) => [extensions["org.ake.extract"].status, date.value]),
+  );
   assert.deepEqual(milestones, { confirmed: "2026-11-22", proposed: "2026-11-12" });
 });
 
@@ -697,7 +1532,8 @@ test("the bilingual measurement value cannot substitute for its missing denomina
     const result = await invokeClaude(...args);
     if (result.status === "ok" && result.output.kind === "extract") {
       const output = result.output.value as {
-        facts: { details: { key: string; value: string }[] }[]; questions: unknown[];
+        facts: { details: { key: string; value: string }[] }[];
+        questions: unknown[];
       };
       const denominator = output.facts.flatMap(({ details }) => details).find(({ value }) => value === "unknown");
       if (denominator) {
@@ -710,10 +1546,15 @@ test("the bilingual measurement value cannot substitute for its missing denomina
   const out = join(root, "invalid-denominator");
   const result = await extract(request, out, fixtures, model);
   assert.equal(result.status, "failed");
-  const rejected = (await rows(join(out, "coverage.jsonl"))).find(({ nativeKey }) => nativeKey.endsWith("/c-bilingual"));
+  const rejected = (await rows(join(out, "coverage.jsonl"))).find(({ nativeKey }) =>
+    nativeKey.endsWith("/c-bilingual"),
+  );
   assert.equal(rejected.reason, "unverified_denominator");
-  assert.ok((await rows(join(out, "claims.jsonl"))).every((row) =>
-    row.extensions["org.ake.extract"].sourceId !== rejected.sourceId));
+  assert.ok(
+    (await rows(join(out, "claims.jsonl"))).every(
+      (row) => row.extensions["org.ake.extract"].sourceId !== rejected.sourceId,
+    ),
+  );
 });
 
 for (const [label, quote, field, blank, expected] of [
@@ -786,7 +1627,8 @@ for (const [label, quote, field, blank, expected] of [
 test("candidate links use approved candidates and retain the locator of a linkless profile", async (t) => {
   const { root, request } = await fixture(t);
   const [asking, answer, profile] = (await rows(join(fixtures, request.sources.path))).filter(({ nativeKey }) =>
-    /(?:bilingual|method|empty)$/u.test(nativeKey));
+    /(?:bilingual|method|empty)$/u.test(nativeKey),
+  );
   const out = join(root, "candidate-links");
   await extract(request, out, fixtures);
   const question = (await rows(join(out, "open-questions.jsonl"))).find(({ prompt }) => prompt.includes("4 mm"));
@@ -814,21 +1656,30 @@ test("duplicate questions merge approved candidates independently of display tex
   const [question] = original.questions;
   const candidates = question.candidateSourceIds as string[];
   assert.equal(candidates.length, 2);
-  const duplicates = candidates.map((candidate, index) => ({ ...question, candidateSourceIds: [candidate],
+  const duplicates = candidates.map((candidate, index) => ({
+    ...question,
+    candidateSourceIds: [candidate],
     ...(index === 0 ? { prompt: " " + question.prompt, priorityReason: " Verify the comparison." } : {}),
   }));
-  const out = await Promise.all([original.questions, duplicates, [...duplicates].reverse()].map(async (questions, index) => {
-    const envelope = structuredClone(replay);
-    envelope[batch.id].response.content[0].text = JSON.stringify({ ...original, questions });
-    const bytes = canonical(envelope);
-    const path = join(root, "question-replay-" + index + ".json");
-    await writeFile(path, bytes);
-    const target = join(root, "question-result-" + index);
-    const result = await extract({ ...request, provider: { ...request.provider, replay: { path, sha256: sha256(bytes) } } },
-      target, fixtures);
-    assert.equal(result.status, "ok");
-    return (await rows(join(target, "open-questions.jsonl"))).filter((row) => row.extensions["org.ake.extract"].sourceId === source.id);
-  }));
+  const out = await Promise.all(
+    [original.questions, duplicates, [...duplicates].reverse()].map(async (questions, index) => {
+      const envelope = structuredClone(replay);
+      envelope[batch.id].response.content[0].text = JSON.stringify({ ...original, questions });
+      const bytes = canonical(envelope);
+      const path = join(root, "question-replay-" + index + ".json");
+      await writeFile(path, bytes);
+      const target = join(root, "question-result-" + index);
+      const result = await extract(
+        { ...request, provider: { ...request.provider, replay: { path, sha256: sha256(bytes) } } },
+        target,
+        fixtures,
+      );
+      assert.equal(result.status, "ok");
+      return (await rows(join(target, "open-questions.jsonl"))).filter(
+        (row) => row.extensions["org.ake.extract"].sourceId === source.id,
+      );
+    }),
+  );
   const [[originalQuestion], merged, reverse] = out;
   assert.deepEqual(merged, reverse);
   assert.equal(merged.length, 1);
@@ -841,8 +1692,9 @@ test("duplicate questions merge approved candidates independently of display tex
 
 test("keeps separate targets for two missing denominators that share one citation", async (t) => {
   const { root, request } = await fixture(t);
-  const [source] = (await rows(join(fixtures, request.sources.path)))
-    .filter(({ nativeKey }) => nativeKey.endsWith("/i-ports"));
+  const [source] = (await rows(join(fixtures, request.sources.path))).filter(({ nativeKey }) =>
+    nativeKey.endsWith("/i-ports"),
+  );
   const out = join(root, "ports");
   const result = await extract({ ...request, sourceIds: [source.id] }, out, fixtures);
   assert.equal(result.status, "ok");
@@ -875,14 +1727,22 @@ for (const [label, targets, reason] of [
       const result = await invokeClaude(...args);
       if (result.status !== "ok" || result.output.kind !== "extract") return result;
       const output = result.output.value as {
-        facts: unknown[]; questions: { prompt: string; evidence: unknown[]; targetFactIndices?: unknown[] }[];
+        facts: unknown[];
+        questions: { prompt: string; evidence: unknown[]; targetFactIndices?: unknown[] }[];
       };
       const evidence = output.questions[0].evidence;
       const asOf = { role: "source", precision: "unknown", value: "", evidence: [] };
       output.facts = ["Port A", "Port B"].map((place, index) => ({
-        kind: "metric", role: "exposure-change", status: "observed", evidence, asOf,
-        details: [{ key: "geography", value: place }, { key: "value", value: index ? "8%" : "5%" },
-          { key: "denominator", value: "unknown" }],
+        kind: "metric",
+        role: "exposure-change",
+        status: "observed",
+        evidence,
+        asOf,
+        details: [
+          { key: "geography", value: place },
+          { key: "value", value: index ? "8%" : "5%" },
+          { key: "denominator", value: "unknown" },
+        ],
       }));
       output.facts.push({ kind: "claim", role: "context", status: "unknown", evidence, asOf, details: [] });
       if (label === "duplicate facts bound by one stable claim ID") output.facts.push(output.facts[0]);
@@ -899,7 +1759,9 @@ for (const [label, targets, reason] of [
     };
     const out = join(root, "ports");
     const result = await extract({ ...request, sourceIds: [source.id] }, out, fixtures, model);
-    const [terminal] = await rows(join(out, "coverage.jsonl")).then((items) => items.filter(({ sourceId }) => sourceId === source.id));
+    const [terminal] = await rows(join(out, "coverage.jsonl")).then((items) =>
+      items.filter(({ sourceId }) => sourceId === source.id),
+    );
     const claims = await rows(join(out, "claims.jsonl"));
     const questions = await rows(join(out, "open-questions.jsonl"));
     if (reason) {
@@ -910,14 +1772,17 @@ for (const [label, targets, reason] of [
     } else {
       assert.equal(result.status, "ok");
       assert.equal(terminal.status, "complete");
-      const metric = (place: string) => claims.find(({ extensions }) => extensions["org.ake.extract"].details.geography === place);
+      const metric = (place: string) =>
+        claims.find(({ extensions }) => extensions["org.ake.extract"].details.geography === place);
       const ids = [metric("Port A").id, metric("Port B").id];
       assert.equal(claims.length, 3);
       assert.equal(questions.length, targets.filter((item) => item !== null).length);
       assert.equal(new Set(questions.map(({ id }) => id)).size, questions.length);
       const links = questions.map(({ extensions }) => canonical(extensions["org.ake.extract"].targetClaimIds)).sort();
-      const expected = targets.filter((refs) => refs !== null && refs !== undefined)
-        .map((refs) => canonical(refs.map((index) => ids[index === 1 ? 1 : 0]).sort())).sort();
+      const expected = targets
+        .filter((refs) => refs !== null && refs !== undefined)
+        .map((refs) => canonical(refs.map((index) => ids[index === 1 ? 1 : 0]).sort()))
+        .sort();
       assert.deepEqual(links, expected);
     }
   });

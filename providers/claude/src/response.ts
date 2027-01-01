@@ -4,8 +4,15 @@ import type { MappedDocument } from "./request.ts";
 import { conforms, count, object, text } from "./schema.ts";
 import type { Failure, InvokeRequest, ModelOutput, StopReason } from "./types.ts";
 
-const stopReasons = new Set<unknown>(["end_turn", "stop_sequence", "max_tokens", "model_context_window_exceeded",
-  "refusal", "tool_use", "pause_turn"]);
+const stopReasons = new Set<unknown>([
+  "end_turn",
+  "stop_sequence",
+  "max_tokens",
+  "model_context_window_exceeded",
+  "refusal",
+  "tool_use",
+  "pause_turn",
+]);
 const markdownLinePrefix = /^[ \t]*(?:>[ \t]*|(?:[-+*]|[0-9]{1,9}[.)])[ \t]+)+/gm;
 const wordSegmenter = new Intl.Segmenter("und", { granularity: "word" });
 
@@ -46,7 +53,8 @@ export function echoesRequest(output: ModelOutput, request: InvokeRequest, sentS
   const generated = output.kind === "answer" ? output.parts.map(({ text }) => text) : stringValues(output.value);
   const assembled = [generated.join(""), generated.join("\n")];
   const messages = request.messages.map(({ content }) =>
-    content.flatMap((block) => block.type === "text" ? [block.text] : []));
+    content.flatMap((block) => (block.type === "text" ? [block.text] : [])),
+  );
   const plainMarkdown = (text: string) => compact(text.replace(markdownLinePrefix, ""));
   return [compact, plainMarkdown].some((project) => {
     const candidates = assembled.map(project);
@@ -102,10 +110,18 @@ function remap(citation: unknown, documents: MappedDocument[]): EvidenceSpan[] |
 }
 
 export function decodeResponse(
-  value: unknown, request: InvokeRequest, documents: MappedDocument[],
+  value: unknown,
+  request: InvokeRequest,
+  documents: MappedDocument[],
 ): { stopReason: StopReason | null } & ({ output: ModelOutput } | { failure: Failure }) {
-  if (!object(value) || value.type !== "message" || value.role !== "assistant" || value.model !== request.model ||
-      !stopReasons.has(value.stop_reason)) return { stopReason: null, failure: "invalid_response" };
+  if (
+    !object(value) ||
+    value.type !== "message" ||
+    value.role !== "assistant" ||
+    value.model !== request.model ||
+    !stopReasons.has(value.stop_reason)
+  )
+    return { stopReason: null, failure: "invalid_response" };
   const stopReason = value.stop_reason as StopReason;
   if (stopReason === "max_tokens" || stopReason === "model_context_window_exceeded") {
     return { stopReason, failure: "truncated" };
@@ -118,21 +134,33 @@ export function decodeResponse(
 
   if (request.task !== "answer") {
     const block: unknown = visible[0];
-    if (visible.length !== 1 || !object(block) || block.type !== "text" || !text(block.text) ||
-        (block.citations != null && (!Array.isArray(block.citations) || block.citations.length !== 0))) {
+    if (
+      visible.length !== 1 ||
+      !object(block) ||
+      block.type !== "text" ||
+      !text(block.text) ||
+      (block.citations != null && (!Array.isArray(block.citations) || block.citations.length !== 0))
+    ) {
       return { stopReason, failure: "invalid_output" };
     }
     try {
       const parsed: unknown = JSON.parse(block.text);
       if (conforms(parsed, request.schema)) return { stopReason, output: { kind: request.task, value: parsed } };
-    } catch { /* Report the fixed diagnostic below. */ }
+    } catch {
+      /* Report the fixed diagnostic below. */
+    }
     return { stopReason, failure: "invalid_output" };
   }
 
   const parts: { text: string; citations: { spans: EvidenceSpan[] }[] }[] = [];
   for (const block of visible) {
-    if (!object(block) || block.type !== "text" || !text(block.text) ||
-        (block.citations != null && !Array.isArray(block.citations))) return { stopReason, failure: "invalid_response" };
+    if (
+      !object(block) ||
+      block.type !== "text" ||
+      !text(block.text) ||
+      (block.citations != null && !Array.isArray(block.citations))
+    )
+      return { stopReason, failure: "invalid_response" };
     const citations = [];
     for (const citation of block.citations ?? []) {
       const spans = remap(citation, documents);

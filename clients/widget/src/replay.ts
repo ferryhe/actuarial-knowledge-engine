@@ -17,7 +17,9 @@ const records = {
     correction: "The corrected climate bulletin records a 12-day reporting window.",
     conflicting: "The alternate climate bulletin reports an 11-day window.",
     chinese: "合成气候简报记录了十四天的报告期。",
-    kind: "bulletin", dimension: "region", source: "global",
+    kind: "bulletin",
+    dimension: "region",
+    source: "global",
   },
   larkspur: {
     text: "The Larkspur claims brief reports a median settlement time of 18 days.",
@@ -25,7 +27,9 @@ const records = {
     correction: "The corrected Larkspur claims brief records a median of 16 days.",
     conflicting: "Pine Ward Research reports a median settlement time of 21 days.",
     chinese: "虚构的云雀互助理赔简报显示，结案时间的中位数为十八天。",
-    kind: "brief", dimension: "source", source: "Larkspur Survey Office",
+    kind: "brief",
+    dimension: "source",
+    source: "Larkspur Survey Office",
   },
 };
 
@@ -35,14 +39,33 @@ const publications = [
 ];
 
 export type DemoSite = keyof typeof records;
-export type Mode = "healthy" | "outage" | "provider" | "draft" | "unsafe" | "linked" | "quota" | "quota-all" | "corrected" |
-  "revoked" | "revoked-source" | "race" | "clarify" | "conflict" | "delayed-evidence" | "wrong-scope";
+export type Mode =
+  | "healthy"
+  | "outage"
+  | "provider"
+  | "draft"
+  | "unsafe"
+  | "linked"
+  | "quota"
+  | "quota-all"
+  | "corrected"
+  | "revoked"
+  | "revoked-source"
+  | "race"
+  | "clarify"
+  | "conflict"
+  | "delayed-evidence"
+  | "wrong-scope";
 export const demoSites = ["climate", "larkspur"] as const;
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const handle = (value: string) => hash(value).slice(0, 48);
-type Turn = { caller: string; snapshot: Snapshot; filters: EffectiveFilters;
-  entries: Map<string, { quote: string; edition: string }> };
+type Turn = {
+  caller: string;
+  snapshot: Snapshot;
+  filters: EffectiveFilters;
+  entries: Map<string, { quote: string; edition: string }>;
+};
 type Seen = { site: DemoSite; method: string; operation: string; question?: Question; caller: boolean };
 
 export function replay() {
@@ -69,13 +92,28 @@ export function replay() {
     if (mode === "provider") return failure(503, "unavailable", "provider");
     if (mode === "revoked") return failure(503, "unavailable", "current_scope");
     if (mode === "quota-all" || (mode === "quota" && operation !== "capabilities")) return failure(429, "rate_limited");
-    const version = mode === "race" && operation === "questions" ? 2 :
-      ["corrected", "revoked-source", "delayed-evidence"].includes(mode) ? 2 : 1;
-    const snapshot: Snapshot = { kbId: site, version, inputRevision: site + "-fixture-" + version,
-      candidateDigest: hash(site + "-publication-" + version), arm: "A" };
+    const version =
+      mode === "race" && operation === "questions"
+        ? 2
+        : ["corrected", "revoked-source", "delayed-evidence"].includes(mode)
+          ? 2
+          : 1;
+    const snapshot: Snapshot = {
+      kbId: site,
+      version,
+      inputRevision: site + "-fixture-" + version,
+      candidateDigest: hash(site + "-publication-" + version),
+      arm: "A",
+    };
     if (operation === "capabilities" && method === "GET") {
-      return send(200, { version: 1, status: "ready", site, kbId: site, capabilities: ["single-kb", "sessions", "evidence"],
-        snapshot } satisfies Capabilities);
+      return send(200, {
+        version: 1,
+        status: "ready",
+        site,
+        kbId: site,
+        capabilities: ["single-kb", "sessions", "evidence"],
+        snapshot,
+      } satisfies Capabilities);
     }
 
     const oldId = operation.split("/")[1];
@@ -92,14 +130,33 @@ export function replay() {
         const entry = turn.entries.get(operation.split("/")[2]);
         if (!entry) return failure(403, "denied", "evidence");
         const { quote, edition } = entry;
-        if (mode === "delayed-evidence") await new Promise<void>((done) => { releaseDelay = done; });
+        if (mode === "delayed-evidence")
+          await new Promise<void>((done) => {
+            releaseDelay = done;
+          });
         const sourceId = hash(site + "-source-" + edition);
-        const reference: Reference = { sourceId, sourceDigest: hash(sourceId), edition,
-          field: "text", start: 0, end: Buffer.byteLength(quote), quoteSha256: hash(quote) };
-        const approvedUrl = mode === "unsafe" ? "javascript:globalThis.executed = true" :
-          mode === "linked" ? "https://evidence.example/approved-record" : undefined;
-        return send(200, { status: "verified", requestId, snapshot, filters: turn.filters, evidence: { reference, quote,
-          ...(approvedUrl ? { approvedUrl, page: 7 } : {}) } });
+        const reference: Reference = {
+          sourceId,
+          sourceDigest: hash(sourceId),
+          edition,
+          field: "text",
+          start: 0,
+          end: Buffer.byteLength(quote),
+          quoteSha256: hash(quote),
+        };
+        const approvedUrl =
+          mode === "unsafe"
+            ? "javascript:globalThis.executed = true"
+            : mode === "linked"
+              ? "https://evidence.example/approved-record"
+              : undefined;
+        return send(200, {
+          status: "verified",
+          requestId,
+          snapshot,
+          filters: turn.filters,
+          evidence: { reference, quote, ...(approvedUrl ? { approvedUrl, page: 7 } : {}) },
+        });
       }
       return failure(400, "invalid");
     }
@@ -121,40 +178,79 @@ export function replay() {
       if (question.session && (!previous || previous.caller !== caller)) return failure(403, "denied", "session");
       const changed = previous && previous.snapshot.version !== version;
       if (Boolean(changed) !== Boolean(question.transition)) return failure(403, "denied", "transition");
-      if (mode === "draft") return send(200, { status: "draft", snapshot, answers: [{ text: "UNVERIFIED DRAFT SENTINEL" }] });
+      if (mode === "draft")
+        return send(200, { status: "draft", snapshot, answers: [{ text: "UNVERIFIED DRAFT SENTINEL" }] });
       if (mode === "clarify") return failure(200, "clarification_required");
       const selected: Filters | EffectiveFilters = question.filters ?? previous?.filters ?? {};
       const asOf = selected.asOf ?? publications[0].publishedOn;
-      const publication = publications.find(({ edition, publishedOn }) =>
-        publishedOn <= asOf && (!selected.edition || edition === selected.edition));
+      const publication = publications.find(
+        ({ edition, publishedOn }) => publishedOn <= asOf && (!selected.edition || edition === selected.edition),
+      );
       if (!publication) return failure(200, "insufficient_evidence");
-      const filters: EffectiveFilters = { edition: publication.edition, asOf,
-        visibility: ["public"], recordKinds: selected.recordKinds ?? [data.kind],
-        dimensions: selected.dimensions ?? { [data.dimension]: [data.source] } };
-      if (mode === "revoked-source" || !filters.recordKinds.includes(data.kind) ||
-          !filters.dimensions[data.dimension]?.includes(data.source)) return failure(200, "insufficient_evidence");
+      const filters: EffectiveFilters = {
+        edition: publication.edition,
+        asOf,
+        visibility: ["public"],
+        recordKinds: selected.recordKinds ?? [data.kind],
+        dimensions: selected.dimensions ?? { [data.dimension]: [data.source] },
+      };
+      if (
+        mode === "revoked-source" ||
+        !filters.recordKinds.includes(data.kind) ||
+        !filters.dimensions[data.dimension]?.includes(data.source)
+      )
+        return failure(200, "insufficient_evidence");
       const historical = publication.edition === "2025-06";
       const malicious = "Published text [unsafe](javascript:alert(1)) <img src=x onerror=globalThis.executed=true>";
       const chinese = question.question === questions.chineseClimate || question.question === questions.chineseLarkspur;
-      const quote = historical ? data.historical : mode === "unsafe" ? malicious :
-        version === 2 ? data.correction : chinese ? data.chinese : data.text;
+      const quote = historical
+        ? data.historical
+        : mode === "unsafe"
+          ? malicious
+          : version === 2
+            ? data.correction
+            : chinese
+              ? data.chinese
+              : data.text;
       const entries = [quote];
       if (mode === "conflict" && !historical) entries.push(data.conflicting);
       const validSession = previous && !changed;
       const session = validSession ? question.session! : handle("session" + requestId);
       const owner = previous?.caller ?? handle("caller" + requestId);
       const answers = entries.map((text, index) => ({ text, evidence: handle("evidence" + requestId + index) }));
-      sessions[site].set(session, { caller: owner, snapshot, filters,
-        entries: new Map(answers.map(({ evidence, text }) => [evidence, { quote: text, edition: publication.edition }])) });
+      sessions[site].set(session, {
+        caller: owner,
+        snapshot,
+        filters,
+        entries: new Map(
+          answers.map(({ evidence, text }) => [evidence, { quote: text, edition: publication.edition }]),
+        ),
+      });
       if (changed) sessions[site].delete(question.session!);
-      return send(200, { status: "verified", requestId, snapshot, filters: mode === "wrong-scope" ? { ...filters, edition: "2026-01" } : filters,
-        session, ...(previous ? {} : { caller: owner }), answers,
-        ...(mode === "conflict" ? { assessment: "conflicting" } : historical ? { assessment: "qualified" } : {}) });
+      return send(200, {
+        status: "verified",
+        requestId,
+        snapshot,
+        filters: mode === "wrong-scope" ? { ...filters, edition: "2026-01" } : filters,
+        session,
+        ...(previous ? {} : { caller: owner }),
+        answers,
+        ...(mode === "conflict" ? { assessment: "conflicting" } : historical ? { assessment: "qualified" } : {}),
+      });
     } catch {
       return failure(400, "invalid");
     }
   }
 
-  return { respond, setMode: (site: DemoSite, mode: Mode) => { modes[site] = mode; }, seen,
-    completeEvidence: () => { releaseDelay?.(); releaseDelay = undefined; } };
+  return {
+    respond,
+    setMode: (site: DemoSite, mode: Mode) => {
+      modes[site] = mode;
+    },
+    seen,
+    completeEvidence: () => {
+      releaseDelay?.();
+      releaseDelay = undefined;
+    },
+  };
 }

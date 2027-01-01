@@ -3,8 +3,12 @@ import { locator, meta } from "./input.ts";
 import { details, mentions, normalized } from "./links.ts";
 import type { identities } from "./links.ts";
 
-export const usable = (value: unknown): value is string => typeof value === "string" &&
-  !!value.trim() && !/^(?:unknown|n\/a|no data|not (?:yet )?(?:available|determined|specified|known)|t\.?b\.?d\.?|(?:yet )?to be determined|undetermined|pending(?: (?:determination|confirmation))?|未明确|未知|待定)(?:\s*\([^)]*\))?[.!]?$/iu.test(value.trim());
+export const usable = (value: unknown): value is string =>
+  typeof value === "string" &&
+  !!value.trim() &&
+  !/^(?:unknown|n\/a|no data|not (?:yet )?(?:available|determined|specified|known)|t\.?b\.?d\.?|(?:yet )?to be determined|undetermined|pending(?: (?:determination|confirmation))?|未明确|未知|待定)(?:\s*\([^)]*\))?[.!]?$/iu.test(
+    value.trim(),
+  );
 
 export const publisher = (source: Source) => {
   const name = locator(source).publisher;
@@ -26,45 +30,54 @@ export function bindSubject(index: ReturnType<typeof identities>, term: string, 
   };
   const accepts = (label: string, context: string[], section: OriginalLine[] = []) =>
     id ? identifyHere(label, context, section) === id : normalized(label) === normalized(term);
-  const labels = (statement: string, context: string[], includeAmbiguous = false, section: OriginalLine[] = []) => terms.filter((label) => {
-    if (!mentions(label, statement)) return false;
-    if (!id) return true;
-    const found = identifyHere(label, [statement, ...context], section);
-    return found === id || (includeAmbiguous && found === undefined);
-  });
+  const labels = (statement: string, context: string[], includeAmbiguous = false, section: OriginalLine[] = []) =>
+    terms.filter((label) => {
+      if (!mentions(label, statement)) return false;
+      if (!id) return true;
+      const found = identifyHere(label, [statement, ...context], section);
+      return found === id || (includeAmbiguous && found === undefined);
+    });
   if (!quotes.some((statement) => labels(statement, [...quotes, origin]).length)) return;
   return { id, accepts, labels, nameEvidence };
 }
 
 const titleWords = (text: string) => normalized(text.replace(/[^\p{L}\p{N}]+/gu, " "));
 const matchingTitle = (title: string, expected: string) => mentions(titleWords(expected), titleWords(title));
-const noticeWords = (text: string) => text.replace(
-  /\b(?:final notice of approval|notice of final approval)\b/gu, "final approval notice",
-);
+const noticeWords = (text: string) =>
+  text.replace(/\b(?:final notice of approval|notice of final approval)\b/gu, "final approval notice");
 type Subject = NonNullable<ReturnType<typeof bindSubject>>;
 
 function documentTypes(name: string, subject: Subject, context: string[] = [], includeAmbiguous = false) {
   const title = titleWords(name);
-  const labels = new Set([...subject.labels(name, context, includeAmbiguous),
-    ...subject.labels(title, context, includeAmbiguous)]);
+  const labels = new Set([
+    ...subject.labels(name, context, includeAmbiguous),
+    ...subject.labels(title, context, includeAmbiguous),
+  ]);
   return [...labels].flatMap((label) => {
     const noun = titleWords(label);
     const start = (" " + title + " ").indexOf(" " + noun + " ");
     if (start < 0) return [];
-    const descriptor = normalized(title.slice(0, start) + " " + title.slice(start + noun.length))
-      .replace(/(?:^the\s+|\s+(?:for|of|on|under|regarding|concerning)(?: the)?$)/gu, "");
+    const descriptor = normalized(title.slice(0, start) + " " + title.slice(start + noun.length)).replace(
+      /(?:^the\s+|\s+(?:for|of|on|under|regarding|concerning)(?: the)?$)/gu,
+      "",
+    );
     return descriptor ? [noticeWords(descriptor)] : [];
   });
 }
 
 export function bindDocument(name: string, missing: string, prompt: string, quotes: string[], subject: Subject) {
-  const types = documentTypes(name, subject).filter((descriptor) =>
-    matchingTitle(noticeWords(titleWords(prompt)), descriptor) ||
-    (matchingTitle(descriptor, missing) && quotes.some((quote) => matchingTitle(noticeWords(titleWords(quote)), descriptor))));
+  const types = documentTypes(name, subject).filter(
+    (descriptor) =>
+      matchingTitle(noticeWords(titleWords(prompt)), descriptor) ||
+      (matchingTitle(descriptor, missing) &&
+        quotes.some((quote) => matchingTitle(noticeWords(titleWords(quote)), descriptor))),
+  );
   if (!types.length) return;
   // A matching notice with an unresolved shared alias is insufficient to declare the document missing.
-  return (title: string, context: string[]) => documentTypes(title, subject, context, true)
-    .some((descriptor) => matchingTitle(title, name) || types.some((kind) => matchingTitle(descriptor, kind)));
+  return (title: string, context: string[]) =>
+    documentTypes(title, subject, context, true).some(
+      (descriptor) => matchingTitle(title, name) || types.some((kind) => matchingTitle(descriptor, kind)),
+    );
 }
 
 function structuredField(line: string) {
@@ -72,7 +85,11 @@ function structuredField(line: string) {
 }
 
 export type OriginalLine = {
-  field: string; start: number; end: number; quote: string; entry?: ReturnType<typeof structuredField>;
+  field: string;
+  start: number;
+  end: number;
+  quote: string;
+  entry?: ReturnType<typeof structuredField>;
 };
 
 export function originalSections(field: string, text: string) {
@@ -99,14 +116,19 @@ const periodField = (key: string) => key === "period" || key === "reporting-peri
 
 export function subjectContext(section: OriginalLine[], subject: Subject, identity: string[]) {
   const others = section.flatMap(({ entry }) =>
-    entry && !subject.accepts(entry.subject, identity, section) ? [entry.subject] : []);
-  const bound = section.map(({ entry, quote }) => entry
-    ? subject.accepts(entry.subject, identity, section)
-    : !others.some((name) => mentions(name, quote)) && subject.labels(quote, identity, false, section).length > 0);
+    entry && !subject.accepts(entry.subject, identity, section) ? [entry.subject] : [],
+  );
+  const bound = section.map(({ entry, quote }) =>
+    entry
+      ? subject.accepts(entry.subject, identity, section)
+      : !others.some((name) => mentions(name, quote)) && subject.labels(quote, identity, false, section).length > 0,
+  );
   // A direct continuation can qualify its adjacent statement within a single-subject section.
-  return section.filter(({ entry, quote }, index) => entry
-    ? bound[index] && (dimensions.includes(entry.key) || periodField(entry.key) || entry.key === "exposure")
-    : bound[index] || (!others.length && bound[index - 1] && /^this\b/iu.test(quote)));
+  return section.filter(({ entry, quote }, index) =>
+    entry
+      ? bound[index] && (dimensions.includes(entry.key) || periodField(entry.key) || entry.key === "exposure")
+      : bound[index] || (!others.length && bound[index - 1] && /^this\b/iu.test(quote)),
+  );
 }
 
 const topicTerms = [
@@ -126,16 +148,24 @@ function periodYears(text: string) {
     return entry.answer.match(/\b(?:19|20)\d{2}\b/gu) ?? [];
   }
   const years = new Set<string>();
-  const terms = /\b(?:fy|in|during|for|through|program(?:me)? year|reporting year)\s*((?:19|20)\d{2})(?![-\w])|\b((?:19|20)\d{2})\s+(?:program(?:me)?|survey|cohort|period|season|campaign|reporting year)\b/giu;
+  const terms =
+    /\b(?:fy|in|during|for|through|program(?:me)? year|reporting year)\s*((?:19|20)\d{2})(?![-\w])|\b((?:19|20)\d{2})\s+(?:program(?:me)?|survey|cohort|period|season|campaign|reporting year)\b/giu;
   for (const match of text.matchAll(terms)) years.add(match[1] ?? match[2]);
   if (/^(?:19|20)\d{2}$/u.test(text.trim())) years.add(text.trim());
   return [...years];
 }
 
 const units = new Map([
-  ["millimetres", "mm"], ["millimeters", "mm"], ["毫米", "mm"],
-  ["centimetres", "cm"], ["centimeters", "cm"], ["厘米", "cm"],
-  ["inch", "inches"], ["英寸", "inches"], ["percent", "%"], ["per cent", "%"],
+  ["millimetres", "mm"],
+  ["millimeters", "mm"],
+  ["毫米", "mm"],
+  ["centimetres", "cm"],
+  ["centimeters", "cm"],
+  ["厘米", "cm"],
+  ["inch", "inches"],
+  ["英寸", "inches"],
+  ["percent", "%"],
+  ["per cent", "%"],
 ]);
 const unit = (value: string) => units.get(normalized(value)) ?? normalized(value);
 function reportedUnits(text: string[]) {
@@ -144,14 +174,17 @@ function reportedUnits(text: string[]) {
 }
 
 export function scopeConditions(targets: Claim[], targetText: string[], missing: string) {
-  const required = targets.flatMap((claim) => dimensions.flatMap((key) => {
-    const value = details(claim)[key];
-    return usable(value) && key !== missing ? [{ key, value }] : [];
-  }));
+  const required = targets.flatMap((claim) =>
+    dimensions.flatMap((key) => {
+      const value = details(claim)[key];
+      return usable(value) && key !== missing ? [{ key, value }] : [];
+    }),
+  );
   const denominator = missing === "denominator";
   const expectedTopics = denominator ? topics(targetText.join("\n")) : [];
-  const years = new Set([...targetText, ...required.filter(({ key }) => key === "period").map(({ value }) => value)]
-    .flatMap(periodYears));
+  const years = new Set(
+    [...targetText, ...required.filter(({ key }) => key === "period").map(({ value }) => value)].flatMap(periodYears),
+  );
 
   function fits(statement: string, context: string[], claim?: Claim, qualifiers: OriginalLine[] = []) {
     const supplied = claim ? details(claim) : {};
@@ -159,19 +192,27 @@ export function scopeConditions(targets: Claim[], targetText: string[], missing:
     const explicitPeriods = qualifiers.filter(({ entry }) => entry && periodField(entry.key)).map(({ quote }) => quote);
     const periods = explicitPeriods.length ? explicitPeriods : text;
     const actualYears = new Set([...periods, ...[supplied.period].filter(usable)].flatMap(periodYears));
-    if (years.size && (years.size !== actualYears.size || [...years].some((year) => !actualYears.has(year)))) return false;
+    if (years.size && (years.size !== actualYears.size || [...years].some((year) => !actualYears.has(year))))
+      return false;
     const statedTopics = topics(statement);
     const explicitTopics = qualifiers.filter(({ entry }) => entry?.key === "metric" || entry?.key === "exposure");
-    const actualTopics = explicitTopics.length ? topics(explicitTopics.map(({ quote }) => quote).join("\n"))
-      : statedTopics.length ? statedTopics : topics(context.join("\n"));
-    const topicMatches = expectedTopics.length > 0 && expectedTopics.length === actualTopics.length &&
+    const actualTopics = explicitTopics.length
+      ? topics(explicitTopics.map(({ quote }) => quote).join("\n"))
+      : statedTopics.length
+        ? statedTopics
+        : topics(context.join("\n"));
+    const topicMatches =
+      expectedTopics.length > 0 &&
+      expectedTopics.length === actualTopics.length &&
       expectedTopics.every((topic) => actualTopics.includes(topic));
     if (expectedTopics.length && !topicMatches) return false;
     const method = denominator && (!claim || meta(claim).kind !== "metric");
     return required.every(({ key, value }) => {
-      const equivalent = (actual: string) => key === "units" ? unit(actual) === unit(value) : normalized(actual) === normalized(value);
+      const equivalent = (actual: string) =>
+        key === "units" ? unit(actual) === unit(value) : normalized(actual) === normalized(value);
       const declared = qualifiers.flatMap(({ entry }) =>
-        entry && (entry.key === key || (key === "period" && periodField(entry.key))) ? [entry.answer] : []);
+        entry && (entry.key === key || (key === "period" && periodField(entry.key))) ? [entry.answer] : [],
+      );
       if (declared.length && !declared.every(equivalent)) return false;
       const actual = supplied[key];
       if (usable(actual)) return equivalent(actual);
@@ -182,7 +223,11 @@ export function scopeConditions(targets: Claim[], targetText: string[], missing:
       }
       if (text.some((part) => mentions(value, part))) return true;
       // A sourced method for the same metric can define its basis independently of the reported unit.
-      return method && topicMatches && (key === "units" || (key === "metric" && topics(value).some((topic) => actualTopics.includes(topic))));
+      return (
+        method &&
+        topicMatches &&
+        (key === "units" || (key === "metric" && topics(value).some((topic) => actualTopics.includes(topic))))
+      );
     });
   }
   return { fits };

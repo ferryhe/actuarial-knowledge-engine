@@ -11,10 +11,29 @@ import type { WikiHandle, WikiInput } from "./wiki.ts";
 export { createQuery, ReaderError } from "./core.ts";
 export type { Pin, Address, Query, QueryLedger, QueryOptions, ReadLimits, Result } from "./core.ts";
 export { readEvidence, searchRecords } from "./originals.ts";
-export type { ArchiveInput, ByteRange, EvidenceLocation, EvidenceReceipt, EvidenceRequest, OriginalHandle,
-  RecordHit, Results, SourceSelector, Terms } from "./originals.ts";
+export type {
+  ArchiveInput,
+  ByteRange,
+  EvidenceLocation,
+  EvidenceReceipt,
+  EvidenceRequest,
+  OriginalHandle,
+  RecordHit,
+  Results,
+  SourceSelector,
+  Terms,
+} from "./originals.ts";
 export { readSection, searchWiki } from "./wiki.ts";
-export type { Citation, SectionKey, WikiHandle, WikiHit, WikiInput, WikiPage, WikiSearch, WikiSection } from "./wiki.ts";
+export type {
+  Citation,
+  SectionKey,
+  WikiHandle,
+  WikiHit,
+  WikiInput,
+  WikiPage,
+  WikiSearch,
+  WikiSection,
+} from "./wiki.ts";
 
 export type IndexRequest = ViewRequest & { version: 1; archive: ArchiveInput; wiki?: WikiInput };
 
@@ -58,14 +77,20 @@ export async function index(request: IndexRequest, output: string, base = proces
   const inputs: Pin[] = [request.archive.records, request.archive.sources];
   if (request.wiki) inputs.push(request.wiki.pageMap, request.wiki.fragments);
   for (const input of inputs) pin(input);
-  const target = safeOutput(output, inputs.map(({ path }) => resolve(base, path)));
+  const target = safeOutput(
+    output,
+    inputs.map(({ path }) => resolve(base, path)),
+  );
   await fresh(target);
   const registry = await loadRegistry(request.archive, scope, base);
   const catalog = originalCatalog(registry, scope, view);
   const originalPath = "index/originals/record-index.json";
   const originalText = canonical(catalog);
-  const originals: OriginalHandle = { view, index: { path: join(target, originalPath), sha256: sha256(originalText) },
-    sources: resolve(base, request.archive.sources.path) };
+  const originals: OriginalHandle = {
+    view,
+    index: { path: join(target, originalPath), sha256: sha256(originalText) },
+    sources: resolve(base, request.archive.sources.path),
+  };
   const files = new Map([[originalPath, originalText]]);
   let wiki: WikiHandle | undefined;
   let stats = { pages: 0, sections: 0 };
@@ -76,14 +101,23 @@ export async function index(request: IndexRequest, output: string, base = proces
     wiki = { view, map: { path: join(target, wikiPath), sha256: sha256(text) } };
     files.set(wikiPath, text);
     for (const [slug, text] of projected.files) files.set("index/wiki/sections/" + slug + ".md", text);
-    stats = { pages: projected.map.pages.length,
-      sections: projected.map.pages.reduce((count, page) => count + page.sections.length, 0) };
+    stats = {
+      pages: projected.map.pages.length,
+      sections: projected.map.pages.reduce((count, page) => count + page.sections.length, 0),
+    };
   }
   const manifest = "index-report.json";
   const report = {
-    version: 1, stage: "search", status: "ok", view, counts: { ...stats, records: catalog.rows.length },
-    inputs: { records: request.archive.records.sha256, sources: request.archive.sources.sha256,
-      ...(request.wiki ? { pageMap: request.wiki.pageMap.sha256, fragments: request.wiki.fragments.sha256 } : {}) },
+    version: 1,
+    stage: "search",
+    status: "ok",
+    view,
+    counts: { ...stats, records: catalog.rows.length },
+    inputs: {
+      records: request.archive.records.sha256,
+      sources: request.archive.sources.sha256,
+      ...(request.wiki ? { pageMap: request.wiki.pageMap.sha256, fragments: request.wiki.fragments.sha256 } : {}),
+    },
     files: [...files].map(([path, text]) => ({ path, bytes: Buffer.byteLength(text), sha256: sha256(text) })),
   };
   const digest = contentDigest(report);

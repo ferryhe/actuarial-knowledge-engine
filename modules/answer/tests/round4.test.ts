@@ -20,31 +20,69 @@ async function consultations(t: TestContext) {
   const bindings = new Map<string, { priorReference?: { ref: string }; question: string }>();
   const applicability = new Map<string, string | undefined>();
   const options: AskOptions = {
-    ...prepared.options, now: () => 0,
-    provider: { mode: "replay", model, metering, recording: ({ phase, data, requestDigest }) => {
-      const control = data as { question: string; priorReference?: { ref: string }; original?: { id: string; text: string }[] };
-      assert(!JSON.stringify(data).includes("Old assistant text"));
-      if (phase === "plan") {
-        bindings.set(control.question, control);
-        const terms = /compare/iu.test(control.question) ? "EFRAG" :
-          control.question === agendaQuestion || control.priorReference?.ref === "e6" ? "work agenda" : "draft comment letter";
-        return { requestDigest, response: response({ intent: "narrative", counts: [], rounds: [{ terms, selectors: [] }] }) };
-      }
-      const rows = control.original!;
-      return { requestDigest, response: response({ claims: [{ text: rows.length === 2 ? relation : rows[0].text,
-        citations: rows.map(({ id }) => ({ evidence: id, quote: "" })), kind: "fact", status: "consultation", dimensions: [] }] }) };
-    } },
-    reviewer: { model, metering, recording: ({ requestDigest, review }) => {
-      const { assertion, evidence } = JSON.parse(review.control);
-      const originals = review.evidence.map(({ text }) => text);
-      const supported = assertion.text === relation
-        ? originals.includes(letter) && originals.includes(agenda)
-        : originals.includes(assertion.text);
-      applicability.set(assertion.dimensions.question, assertion.dimensions["question-reference"]);
-      return { requestDigest, response: response({ verdict: supported ? "supported" : "unsupported",
-        reason: "The recorded consultation dates support the assertion.",
-        evidenceIds: supported ? evidence.map(({ id }: { id: string }) => id) : [] }) };
-    } },
+    ...prepared.options,
+    now: () => 0,
+    provider: {
+      mode: "replay",
+      model,
+      metering,
+      recording: ({ phase, data, requestDigest }) => {
+        const control = data as {
+          question: string;
+          priorReference?: { ref: string };
+          original?: { id: string; text: string }[];
+        };
+        assert(!JSON.stringify(data).includes("Old assistant text"));
+        if (phase === "plan") {
+          bindings.set(control.question, control);
+          const terms = /compare/iu.test(control.question)
+            ? "EFRAG"
+            : control.question === agendaQuestion || control.priorReference?.ref === "e6"
+              ? "work agenda"
+              : "draft comment letter";
+          return {
+            requestDigest,
+            response: response({ intent: "narrative", counts: [], rounds: [{ terms, selectors: [] }] }),
+          };
+        }
+        const rows = control.original!;
+        return {
+          requestDigest,
+          response: response({
+            claims: [
+              {
+                text: rows.length === 2 ? relation : rows[0].text,
+                citations: rows.map(({ id }) => ({ evidence: id, quote: "" })),
+                kind: "fact",
+                status: "consultation",
+                dimensions: [],
+              },
+            ],
+          }),
+        };
+      },
+    },
+    reviewer: {
+      model,
+      metering,
+      recording: ({ requestDigest, review }) => {
+        const { assertion, evidence } = JSON.parse(review.control);
+        const originals = review.evidence.map(({ text }) => text);
+        const supported =
+          assertion.text === relation
+            ? originals.includes(letter) && originals.includes(agenda)
+            : originals.includes(assertion.text);
+        applicability.set(assertion.dimensions.question, assertion.dimensions["question-reference"]);
+        return {
+          requestDigest,
+          response: response({
+            verdict: supported ? "supported" : "unsupported",
+            reason: "The recorded consultation dates support the assertion.",
+            evidenceIds: supported ? evidence.map(({ id }: { id: string }) => id) : [],
+          }),
+        };
+      },
+    },
   };
   const base = { version: 1, scope: prepared.scope, arm: "original-only" } as const;
   return { ...prepared, base, bindings, applicability, options };
@@ -52,11 +90,19 @@ async function consultations(t: TestContext) {
 
 test("multiple originals cited by one verified comparative clause leave the next unqualified turn ambiguous", async (t) => {
   const { base, options } = await consultations(t);
-  const first = await ask({ ...base, turnId: "compare", question: "Compare the EFRAG draft letter and work agenda closing dates." }, options);
+  const first = await ask(
+    { ...base, turnId: "compare", question: "Compare the EFRAG draft letter and work agenda closing dates." },
+    options,
+  );
   assert.equal(first.trace.stop, "complete");
   assert.equal(first.answer.answers.length, 1);
   assert.deepEqual(first.evidence.map(({ receipt }) => receipt.ref).sort(), ["e2", "e6"]);
-  const followUp: AskRequest = { ...base, turnId: "unqualified", question: "When does it close?", context: first.context };
+  const followUp: AskRequest = {
+    ...base,
+    turnId: "unqualified",
+    question: "When does it close?",
+    context: first.context,
+  };
   const result = await ask(followUp, options);
   assert.equal(result.trace.stop, "ambiguous_reference");
   assert.deepEqual([result.answer.answers, result.evidence, result.trace.tools], [[], [], []]);
@@ -67,7 +113,10 @@ test("multiple originals cited by one verified comparative clause leave the next
 test("a named comparator keeps the prior subject while a new named question stays independent", async (t) => {
   const { base, bindings, applicability, options, work } = await consultations(t);
   const first = await ask({ ...base, turnId: "letter", question: letterQuestion }, options);
-  assert.deepEqual(first.evidence.map(({ receipt }) => receipt.ref), ["e2"]);
+  assert.deepEqual(
+    first.evidence.map(({ receipt }) => receipt.ref),
+    ["e2"],
+  );
   const context = { ...first.context!, assistant: "Old assistant text throws away the prior document." };
   const input = { ...base, turnId: "named-counterpart", question: comparisonQuestion, context };
   const compared = await ask(input, options);
@@ -82,12 +131,18 @@ test("a named comparator keeps the prior subject while a new named question stay
   const direct = await ask({ ...base, turnId: "direct", question: "When does it close?", context }, options);
   assert.equal(direct.trace.stop, "complete");
   assert.equal(direct.trace.tools[0].name, "recheckReference");
-  assert.deepEqual(direct.evidence.map(({ receipt }) => receipt.ref), ["e2"]);
+  assert.deepEqual(
+    direct.evidence.map(({ receipt }) => receipt.ref),
+    ["e2"],
+  );
   const standalone = await ask({ ...base, turnId: "standalone", question: agendaQuestion, context }, options);
   assert.equal(standalone.trace.stop, "complete");
   assert(!standalone.trace.tools.some(({ name }) => name === "recheckReference"));
   assert.equal(bindings.get(agendaQuestion)?.priorReference, undefined);
-  assert.deepEqual(standalone.evidence.map(({ receipt }) => receipt.ref), ["e6"]);
+  assert.deepEqual(
+    standalone.evidence.map(({ receipt }) => receipt.ref),
+    ["e6"],
+  );
 
   const fronted = "Compared with the EFRAG work agenda consultation, how does its deadline differ?";
   const frontedResult = await ask({ ...base, turnId: "fronted-comparator", question: fronted, context }, options);
@@ -120,45 +175,99 @@ test("leading and trailing comparison operands bind to the distinct prior consul
   const bindings = new Map<string, { digest: string; reference?: string }>();
   const config: AskOptions = {
     ...options,
-    provider: { mode: "replay", model, metering, recording: ({ phase, requestDigest, data }) => {
-      const control = data as { question: string; priorReference?: { ref: keyof typeof dates };
-        original?: { ref: string; id: string; text: string }[] };
-      const explicit = explicitOperands.includes(control.question);
-      const comparing = explicit || questions.includes(control.question);
-      const ref = explicit ? "e1" : control.priorReference?.ref;
-      if (phase === "plan") {
-        bindings.set(control.question, { digest: requestDigest, reference: control.priorReference?.ref });
-        return { requestDigest, response: response(comparing && !ref ? { intent: "clarify", counts: [], rounds: [] } : {
-          intent: "narrative", counts: [], rounds: [{ terms: "evergreen", selectors: comparing
-            ? ["sample/" + ref, "sample/e6"] : [control.question.includes("ISSB") ? "sample/e1" : "sample/e2"] }],
-        }) };
-      }
-      return { requestDigest, response: response({ claims: [{
-        text: comparing ? comparisons[ref!] : control.original![0].text.split(" Send")[0],
-        citations: control.original!.map(({ id, text }) => ({ evidence: id, quote: text.split(" Send")[0] })),
-        kind: "fact", status: "consultation", dimensions: [],
-      }] }) };
-    } },
-    reviewer: { model, metering, recording: ({ requestDigest, review }) => {
-      const { assertion, evidence } = JSON.parse(review.control);
-      const originals = review.evidence.map(({ text }) => text.split(" Send")[0]);
-      const ref = assertion.text === comparisons.e1 ? "e1" : assertion.text === comparisons.e2 ? "e2" : undefined;
-      const supported = ref ? originals.includes(dates[ref]) && originals.includes(agenda) &&
-        (explicitOperands.includes(assertion.dimensions.question) ||
-          assertion.dimensions["question-reference"]?.startsWith("Prior subject for context sample/" + ref + " ")) :
-        originals.includes(assertion.text);
-      return { requestDigest, response: response({ verdict: supported ? "supported" : "unsupported",
-        reason: "Each approved scope-bound consultation supplies its own date.",
-        evidenceIds: supported ? evidence.map(({ id }: { id: string }) => id) : [] }) };
-    } },
+    provider: {
+      mode: "replay",
+      model,
+      metering,
+      recording: ({ phase, requestDigest, data }) => {
+        const control = data as {
+          question: string;
+          priorReference?: { ref: keyof typeof dates };
+          original?: { ref: string; id: string; text: string }[];
+        };
+        const explicit = explicitOperands.includes(control.question);
+        const comparing = explicit || questions.includes(control.question);
+        const ref = explicit ? "e1" : control.priorReference?.ref;
+        if (phase === "plan") {
+          bindings.set(control.question, { digest: requestDigest, reference: control.priorReference?.ref });
+          return {
+            requestDigest,
+            response: response(
+              comparing && !ref
+                ? { intent: "clarify", counts: [], rounds: [] }
+                : {
+                    intent: "narrative",
+                    counts: [],
+                    rounds: [
+                      {
+                        terms: "evergreen",
+                        selectors: comparing
+                          ? ["sample/" + ref, "sample/e6"]
+                          : [control.question.includes("ISSB") ? "sample/e1" : "sample/e2"],
+                      },
+                    ],
+                  },
+            ),
+          };
+        }
+        return {
+          requestDigest,
+          response: response({
+            claims: [
+              {
+                text: comparing ? comparisons[ref!] : control.original![0].text.split(" Send")[0],
+                citations: control.original!.map(({ id, text }) => ({ evidence: id, quote: text.split(" Send")[0] })),
+                kind: "fact",
+                status: "consultation",
+                dimensions: [],
+              },
+            ],
+          }),
+        };
+      },
+    },
+    reviewer: {
+      model,
+      metering,
+      recording: ({ requestDigest, review }) => {
+        const { assertion, evidence } = JSON.parse(review.control);
+        const originals = review.evidence.map(({ text }) => text.split(" Send")[0]);
+        const ref = assertion.text === comparisons.e1 ? "e1" : assertion.text === comparisons.e2 ? "e2" : undefined;
+        const supported = ref
+          ? originals.includes(dates[ref]) &&
+            originals.includes(agenda) &&
+            (explicitOperands.includes(assertion.dimensions.question) ||
+              assertion.dimensions["question-reference"]?.startsWith("Prior subject for context sample/" + ref + " "))
+          : originals.includes(assertion.text);
+        return {
+          requestDigest,
+          response: response({
+            verdict: supported ? "supported" : "unsupported",
+            reason: "Each approved scope-bound consultation supplies its own date.",
+            evidenceIds: supported ? evidence.map(({ id }: { id: string }) => id) : [],
+          }),
+        };
+      },
+    },
   };
 
   const digests = new Set<string>();
-  for (const [ref, question] of [["e1", "When does the ISSB consultation close?"], ["e2", letterQuestion]] as const) {
+  for (const [ref, question] of [
+    ["e1", "When does the ISSB consultation close?"],
+    ["e2", letterQuestion],
+  ] as const) {
     const first = await ask({ ...base, turnId: "first-" + ref, question }, config);
-    assert.deepEqual(first.evidence.map(({ receipt }) => receipt.ref), [ref]);
+    assert.deepEqual(
+      first.evidence.map(({ receipt }) => receipt.ref),
+      [ref],
+    );
     for (const [index, question] of questions.entries()) {
-      const request: AskRequest = { ...base, turnId: "comparison-" + ref + "-" + index, question, context: first.context };
+      const request: AskRequest = {
+        ...base,
+        turnId: "comparison-" + ref + "-" + index,
+        question,
+        context: first.context,
+      };
       const compared = await ask(request, config);
       assert.equal(compared.trace.stop, "complete");
       assert.equal(compared.trace.tools[0].name, "recheckReference");
@@ -178,7 +287,10 @@ test("leading and trailing comparison operands bind to the distinct prior consul
     }
     if (ref === "e2") {
       for (const [index, question] of explicitOperands.entries()) {
-        const result = await ask({ ...base, turnId: "explicit-operand-" + index, question, context: first.context }, config);
+        const result = await ask(
+          { ...base, turnId: "explicit-operand-" + index, question, context: first.context },
+          config,
+        );
         assert.equal(result.trace.stop, "complete");
         assert.equal(bindings.get(question)?.reference, undefined);
         assert(!result.trace.tools.some(({ name }) => name === "recheckReference"));
@@ -221,15 +333,25 @@ test("public cancellation at final artifact validation clears an otherwise verif
     assert.equal(reached, 2);
     assert(controller.signal.aborted);
     assert.equal(cancelled.trace.stop, "cancelled");
-    assert.deepEqual([cancelled.answer.answers, cancelled.calculations, cancelled.evidence, cancelled.context], [[], [], [], null]);
+    assert.deepEqual(
+      [cancelled.answer.answers, cancelled.calculations, cancelled.evidence, cancelled.context],
+      [[], [], [], null],
+    );
 
     controller = new AbortController();
     revoke = true;
-    const revoked = await ask(input, { ...options, signal: controller.signal, currentScope: () => active ? request.scope : null });
+    const revoked = await ask(input, {
+      ...options,
+      signal: controller.signal,
+      currentScope: () => (active ? request.scope : null),
+    });
     assert.equal(reached, 3);
     assert(controller.signal.aborted);
     assert.equal(revoked.trace.stop, "revoked");
-    assert.deepEqual([revoked.answer.answers, revoked.calculations, revoked.evidence, revoked.context], [[], [], [], null]);
+    assert.deepEqual(
+      [revoked.answer.answers, revoked.calculations, revoked.evidence, revoked.context],
+      [[], [], [], null],
+    );
   } finally {
     scratch.mock.restore();
     syncBuiltinESMExports();

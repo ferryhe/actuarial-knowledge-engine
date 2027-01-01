@@ -6,20 +6,35 @@ import type { ExtractRequest } from "./input.ts";
 const string = { type: "string" } as const;
 const integer = { type: "integer" } as const;
 const list = (items: OutputSchema): OutputSchema => ({ type: "array", items });
-const shape = (properties: Record<string, OutputSchema>): OutputSchema =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+const shape = (properties: Record<string, OutputSchema>): OutputSchema => ({
+  type: "object",
+  properties,
+  required: Object.keys(properties),
+  additionalProperties: false,
+});
 const quote = shape({ partId: string, start: integer, end: integer, quote: string });
 const outputSchema = shape({
   reads: list(shape({ partId: string, tail: string })),
-  facts: list(shape({
-    kind: string, role: string, status: string, evidence: list(quote),
-    asOf: shape({ role: string, precision: string, value: string, evidence: list(quote) }),
-    details: list(shape({ key: string, value: string })),
-  })),
-  questions: list(shape({
-    missing: string, prompt: string, priorityReason: string, candidateSourceIds: list(string),
-    targetFactIndices: list(integer), evidence: list(quote),
-  })),
+  facts: list(
+    shape({
+      kind: string,
+      role: string,
+      status: string,
+      evidence: list(quote),
+      asOf: shape({ role: string, precision: string, value: string, evidence: list(quote) }),
+      details: list(shape({ key: string, value: string })),
+    }),
+  ),
+  questions: list(
+    shape({
+      missing: string,
+      prompt: string,
+      priorityReason: string,
+      candidateSourceIds: list(string),
+      targetFactIndices: list(integer),
+      evidence: list(quote),
+    }),
+  ),
   emptyReason: string,
 });
 
@@ -47,7 +62,8 @@ export type Batch = { id: string; parts: Part[] };
 
 export function plan(source: Source, request: ExtractRequest) {
   const parts: Part[] = [];
-  const fields = Object.entries(source.fields).sort(([left], [right]) => left < right ? -1 : 1)
+  const fields = Object.entries(source.fields)
+    .sort(([left], [right]) => (left < right ? -1 : 1))
     .filter(([, { access }]) => request.scope.visibility.some((allowed) => access === allowed))
     .map(([field, entry]) => {
       const bytes = Buffer.from(entry.text);
@@ -65,7 +81,8 @@ export function plan(source: Source, request: ExtractRequest) {
   let group: Part[] = [];
   let bytes = 0;
   const flush = () => {
-    if (group.length) batches.push({ id: contentDigest([source.id, source.revision, group.map(({ id }) => id)]), parts: group });
+    if (group.length)
+      batches.push({ id: contentDigest([source.id, source.revision, group.map(({ id }) => id)]), parts: group });
     group = [];
     bytes = 0;
   };
@@ -79,36 +96,68 @@ export function plan(source: Source, request: ExtractRequest) {
   return { fields, batches };
 }
 
-export function partLocation({ text: _, ...location }: Part) { return location; }
+export function partLocation({ text: _, ...location }: Part) {
+  return location;
+}
 
-export function modelRequest(
-  batch: Batch, source: Source, request: ExtractRequest, schema: string,
-): InvokeRequest {
+export function modelRequest(batch: Batch, source: Source, request: ExtractRequest, schema: string): InvokeRequest {
   const scoped = scopeDigest(request.scope);
   const blocks = batch.parts.map((part) => {
     // The provider receives only this part. Extracted spans are later mapped to the verified original.
     const { kbId, id, nativeKey, inputRevision, revision, edition, date, publication, access } = source;
     const projected = {
-      kbId, id, nativeKey, inputRevision, revision, edition, date, publication, access, qualifiers: [],
+      kbId,
+      id,
+      nativeKey,
+      inputRevision,
+      revision,
+      edition,
+      date,
+      publication,
+      access,
+      qualifiers: [],
       fields: { [part.field]: { text: part.text, access: source.fields[part.field].access } },
     };
     const sourceDigest = contentDigest(projected);
     const location: Omit<EvidenceSpan, "id"> = {
-      kbId, scopeDigest: scoped, sourceId: id, sourceDigest, field: part.field, start: 0, end: part.end - part.start,
+      kbId,
+      scopeDigest: scoped,
+      sourceId: id,
+      sourceDigest,
+      field: part.field,
+      start: 0,
+      end: part.end - part.start,
     };
     return { source: { ...projected, digest: sourceDigest }, span: { ...location, id: contentDigest(location) } };
   });
   return {
-    version: 1, task: "extract", model: request.provider.model, scope: request.scope, budget: request.provider.budget,
+    version: 1,
+    task: "extract",
+    model: request.provider.model,
+    scope: request.scope,
+    budget: request.provider.budget,
     prompt: { version: "ake-extract-2", system: instructions + "\n\nApproved domain schema:\n" + schema },
     schema: outputSchema,
-    messages: [{ role: "user", content: [
-      { type: "text", text: canonical({
-        batchId: batch.id, sourceId: source.id, sourceDigest: source.digest, nativeKey: source.nativeKey,
-        revision: source.revision, edition: source.edition, partOrder: batch.parts.map(partLocation),
-      }) },
-      { type: "custom", blocks },
-    ] }],
+    messages: [
+      {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: canonical({
+              batchId: batch.id,
+              sourceId: source.id,
+              sourceDigest: source.digest,
+              nativeKey: source.nativeKey,
+              revision: source.revision,
+              edition: source.edition,
+              partOrder: batch.parts.map(partLocation),
+            }),
+          },
+          { type: "custom", blocks },
+        ],
+      },
+    ],
   };
 }
 
@@ -116,7 +165,8 @@ export function confirmed(parts: readonly Part[], value: unknown): boolean {
   if (!Array.isArray(value) || value.length !== parts.length) return false;
   const proof = new Map<string, string>();
   for (const item of value) {
-    if (!item || typeof item.partId !== "string" || typeof item.tail !== "string" || proof.has(item.partId)) return false;
+    if (!item || typeof item.partId !== "string" || typeof item.tail !== "string" || proof.has(item.partId))
+      return false;
     proof.set(item.partId, item.tail);
   }
   return parts.every(({ id, text }) => proof.get(id) === Array.from(text).slice(-16).join(""));

@@ -7,8 +7,10 @@ import type { InspectRequest } from "./index.ts";
 function readRequest(path: string): InspectRequest {
   const request: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (
-    typeof request !== "object" || request === null ||
-    !("workspace" in request) || typeof request.workspace !== "string" ||
+    typeof request !== "object" ||
+    request === null ||
+    !("workspace" in request) ||
+    typeof request.workspace !== "string" ||
     request.workspace.trim() === ""
   ) {
     throw new Error("Invalid request");
@@ -43,7 +45,9 @@ function main(): number {
     return 0;
   } catch (error) {
     if (
-      typeof error === "object" && error !== null && "code" in error &&
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
       (error.code === "EEXIST" || error.code === "ENOTDIR")
     ) {
       console.error("Expected a fresh output directory.");

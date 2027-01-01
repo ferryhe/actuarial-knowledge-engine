@@ -26,14 +26,19 @@ async function fresh(path: string) {
 }
 
 export async function verify(input: VerifyRequest, output: string, base = process.cwd(), options: VerifyOptions = {}) {
-  requireCheck(object(input) && input.version === 1 && (input.mode === "build" || input.mode === "answer"), "verify_request", 2);
+  requireCheck(
+    object(input) && input.version === 1 && (input.mode === "build" || input.mode === "answer"),
+    "verify_request",
+    2,
+  );
   requireCheck(localPath(output), "invalid_output", 2);
   const request = structuredClone(input);
   const target = resolve(output);
   await fresh(target);
   const { reviewer, turn } = options;
   let checkTurn = request.mode === "answer" && turn?.id === request.turnId && turn.active();
-  let review = request.mode === "build" ? await reviewBuild(request, reviewer, base) : await reviewAnswer(request, turn, reviewer);
+  let review =
+    request.mode === "build" ? await reviewBuild(request, reviewer, base) : await reviewAnswer(request, turn, reviewer);
   await mkdir(dirname(target), { recursive: true });
   const stage = await mkdtemp(join(dirname(target), ".verify-"));
   try {
@@ -44,10 +49,23 @@ export async function verify(input: VerifyRequest, output: string, base = proces
         await writeFile(join(stage, path), text);
         files.push({ path, rows: rows.length, bytes: Buffer.byteLength(text), sha256: sha256(text) });
       }
-      const report = { version: 1, stage: "verify", mode: request.mode, status: review.status, coverage: review.coverage, files,
-        ...(request.mode === "build" ? { scopeDigest: scopeDigest(request.scope), parents: {
-          extract: request.extract.contentDigest, resolve: request.resolution.contentDigest,
-        } } : { turnId: request.turnId }) };
+      const report = {
+        version: 1,
+        stage: "verify",
+        mode: request.mode,
+        status: review.status,
+        coverage: review.coverage,
+        files,
+        ...(request.mode === "build"
+          ? {
+              scopeDigest: scopeDigest(request.scope),
+              parents: {
+                extract: request.extract.contentDigest,
+                resolve: request.resolution.contentDigest,
+              },
+            }
+          : { turnId: request.turnId }),
+      };
       const resultDigest = contentDigest(report);
       const runId = resultDigest.slice(0, 32);
       const manifest = "review.json";

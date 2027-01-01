@@ -21,16 +21,21 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
   const matrix = [];
   let sequence = 0;
   const click = (selector: string) => browser.evaluate(q(selector) + ".click()");
-  const hostClick = (selector: string) => browser.evaluate("document.querySelector(" + JSON.stringify(selector) + ").click()");
+  const hostClick = (selector: string) =>
+    browser.evaluate("document.querySelector(" + JSON.stringify(selector) + ").click()");
   const focus = (selector: string) => browser.evaluate(q(selector) + ".focus()");
   const wait = (state: string) => browser.until(status(state), state);
   const text = (expression: string) => browser.evaluate<string>(expression);
   const calls = (name: string) => preview.scenario.seen.filter(({ operation }) => operation.startsWith(name));
-  const net = () => [...new Set(browser.requests.flatMap(({ method, url }) => {
-    const request = new URL(url);
-    if (!["http:", "https:"].includes(request.protocol)) return [];
-    return [method + " " + request.pathname.replace(/\/[a-f0-9]{48}(?=\/|$)/gu, "/:handle")];
-  }))];
+  const net = () => [
+    ...new Set(
+      browser.requests.flatMap(({ method, url }) => {
+        const request = new URL(url);
+        if (!["http:", "https:"].includes(request.protocol)) return [];
+        return [method + " " + request.pathname.replace(/\/[a-f0-9]{48}(?=\/|$)/gu, "/:handle")];
+      }),
+    ),
+  ];
   const expectNoResult = async () => assert.equal(await text(result), "");
   const ask = async (input: string) => {
     await browser.evaluate(question + ".value = " + JSON.stringify(input));
@@ -38,7 +43,9 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
   };
   const setHost = async (selector: string, value: string) => {
     const field = "document.querySelector(" + JSON.stringify(selector) + ")";
-    await browser.evaluate(field + ".value = " + JSON.stringify(value) + "; " + field + '.dispatchEvent(new Event("change"))');
+    await browser.evaluate(
+      field + ".value = " + JSON.stringify(value) + "; " + field + '.dispatchEvent(new Event("change"))',
+    );
   };
   const assertNothingLeaked = async (needle: string) => {
     const content = await browser.evaluate<string>(shadow + ".querySelector('dialog').innerText");
@@ -47,19 +54,40 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
 
   const metrics = (width: number, height: number, mobile = width <= 680) =>
     browser.send("Emulation.setDeviceMetricsOverride", {
-      width, height, deviceScaleFactor: 1, mobile, screenWidth: width, screenHeight: height,
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile,
+      screenWidth: width,
+      screenHeight: height,
     });
 
-  async function navigate(site: DemoSite, theme: string, width: number, height: number, origin = preview.origin, language = "en", mobile = width <= 680) {
+  async function navigate(
+    site: DemoSite,
+    theme: string,
+    width: number,
+    height: number,
+    origin = preview.origin,
+    language = "en",
+    mobile = width <= 680,
+  ) {
     await metrics(width, height, mobile);
-    await browser.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await browser.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+    });
     browser.requests.length = 0;
     const url = origin + paths[site] + "?theme=" + theme + "&lang=" + language + "&case=" + ++sequence;
     await browser.send("Page.navigate", { url });
-    await browser.until("location.href === " + JSON.stringify(url) + ' && document.readyState === "complete"', "cold navigation");
+    await browser.until(
+      "location.href === " + JSON.stringify(url) + ' && document.readyState === "complete"',
+      "cold navigation",
+    );
     assert.equal(await text("document.documentElement.dataset.theme"), theme);
     const cold = net();
-    assert.ok(cold.every((line) => !forbiddenNavigation.test(line)), JSON.stringify(cold));
+    assert.ok(
+      cold.every((line) => !forbiddenNavigation.test(line)),
+      JSON.stringify(cold),
+    );
     assert.equal(await browser.evaluate('document.querySelector("ake-chat") === null'), true);
     return cold;
   }
@@ -83,12 +111,31 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
 
   async function pointerResize() {
     const point = await browser.evaluate<{ x: number; y: number }>(
-      "(() => { const box = " + outline + ".getBoundingClientRect(); return { x: box.x + 5, y: box.y + 65 }; })()");
+      "(() => { const box = " + outline + ".getBoundingClientRect(); return { x: box.x + 5, y: box.y + 65 }; })()",
+    );
     await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
-    await browser.send("Input.dispatchMouseEvent", { type: "mousePressed", button: "left", buttons: 1, clickCount: 1, ...point });
-    await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", button: "left", buttons: 1, x: point.x - 60, y: point.y });
-    await browser.send("Input.dispatchMouseEvent", { type: "mouseReleased", button: "left", buttons: 0, clickCount: 1,
-      x: point.x - 60, y: point.y });
+    await browser.send("Input.dispatchMouseEvent", {
+      type: "mousePressed",
+      button: "left",
+      buttons: 1,
+      clickCount: 1,
+      ...point,
+    });
+    await browser.send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      button: "left",
+      buttons: 1,
+      x: point.x - 60,
+      y: point.y,
+    });
+    await browser.send("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      button: "left",
+      buttons: 0,
+      clickCount: 1,
+      x: point.x - 60,
+      y: point.y,
+    });
   }
 
   async function reopenCommittedQuestion() {
@@ -111,17 +158,29 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
     })()`);
     await ask(questions.followUp);
     await browser.until("Boolean(globalThis.finishDelivery)", "service committed the follow-up before close");
-    const { session, evidence: token } = await browser.evaluate<{session: string; evidence: string}>("globalThis.committedTurn");
+    const { session, evidence: token } = await browser.evaluate<{ session: string; evidence: string }>(
+      "globalThis.committedTurn",
+    );
     const fromClose = browser.requests.length;
     await click("#close");
     await browser.until('document.activeElement?.id === "ask-widget"', "focus returned during committed question");
     await launch();
     await browser.until(pane + ".open", "quick reopen during committed question");
     const wasHidden = await browser.evaluate(q("#result") + ".hidden");
-    const earlyProof = browser.requests.slice(fromClose).some(({ method, url }) => method === "GET" && url.includes("/evidence/"));
+    const earlyProof = browser.requests
+      .slice(fromClose)
+      .some(({ method, url }) => method === "GET" && url.includes("/evidence/"));
     await browser.evaluate("globalThis.finishDelivery()");
-    await browser.until("(" + status("ready") + " || " + status("denied") + ") && " +
-      q("form") + '.getAttribute("aria-busy") === "false"', "committed follow-up restored or denied");
+    await browser.until(
+      "(" +
+        status("ready") +
+        " || " +
+        status("denied") +
+        ") && " +
+        q("form") +
+        '.getAttribute("aria-busy") === "false"',
+      "committed follow-up restored or denied",
+    );
     assert.equal(await text(q("#status") + ".dataset.state"), "ready");
     assert.equal(wasHidden, true);
     assert.equal(earlyProof, false);
@@ -129,9 +188,16 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
     assert.equal(await browser.evaluate(shadow + '.querySelectorAll(".citation:not([hidden])").length'), 1);
     const afterClose = browser.requests.slice(fromClose);
     const proof = "/evidence/" + session + "/" + token;
-    assert.deepEqual(afterClose.filter(({ method, url }) => method === "GET" && url.includes("/evidence/"))
-      .map(({ url }) => new URL(url).pathname.split("/evidence")[1]), [proof.slice("/evidence".length)]);
-    assert.equal(afterClose.some(({ method }) => method === "DELETE"), false);
+    assert.deepEqual(
+      afterClose
+        .filter(({ method, url }) => method === "GET" && url.includes("/evidence/"))
+        .map(({ url }) => new URL(url).pathname.split("/evidence")[1]),
+      [proof.slice("/evidence".length)],
+    );
+    assert.equal(
+      afterClose.some(({ method }) => method === "DELETE"),
+      false,
+    );
     await evidence();
     assert.ok(browser.requests.at(-1)?.url.endsWith(proof));
   }
@@ -173,21 +239,25 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
     await scenario("F1 touch landscape and rotation", async () => {
       await browser.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
       const measure = async (width: number, height: number) => {
-        const value = await browser.evaluate(shadow + ` && (() => {
+        const value = await browser.evaluate(
+          shadow +
+            ` && (() => {
           const root = document.querySelector("ake-chat").shadowRoot;
           const dialog = root.querySelector("dialog");
           const box = dialog.getBoundingClientRect();
           const fields = ["#question", "#send"].map((id) => root.querySelector(id).getBoundingClientRect());
           return { modal: dialog.matches(":modal"), box: [box.x, box.y, box.width, box.height],
             reachable: fields.every((field) => field.top >= 0 && field.bottom <= innerHeight && field.height >= 32) };
-        })()`);
+        })()`,
+        );
         assert.deepEqual(value, { modal: true, box: [0, 0, width, height], reachable: true });
       };
       try {
         await navigate("climate", "dark", 844, 390, preview.origin, "en", true);
         assert.equal(await browser.evaluate('matchMedia("(pointer: coarse)").matches'), true);
         const point = await browser.evaluate<{ x: number; y: number }>(
-          '(() => { const box = document.querySelector("#ask-widget").getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()');
+          '(() => { const box = document.querySelector("#ask-widget").getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()',
+        );
         await browser.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
         await browser.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         await wait("ready");
@@ -302,8 +372,10 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
       const resets = calls("sessions").length;
       await ask(questions[site]);
       await browser.until(status("ready") + " || " + status("unavailable"), "optional filter outcome");
-      assert.deepEqual(calls("questions").at(-1)?.question?.filters,
-        { recordKinds: ["brief"], dimensions: { source: ["Larkspur Survey Office"] } });
+      assert.deepEqual(calls("questions").at(-1)?.question?.filters, {
+        recordKinds: ["brief"],
+        dimensions: { source: ["Larkspur Survey Office"] },
+      });
       assert.match(await text(result), /18 days/u);
       assert.match(await text(scope), /2025-07-31/u);
       await browser.evaluate("globalThis.omitUnsetFilters = true");
@@ -419,7 +491,9 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
       await ask(questions[site]);
       await wait("rate_limited");
       const received = () => browser.evaluate("globalThis.callbackResult");
-      const wire = await browser.evaluate<{ status: string; code: string; requestId: string }>("globalThis.wireFailure");
+      const wire = await browser.evaluate<{ status: string; code: string; requestId: string }>(
+        "globalThis.wireFailure",
+      );
       assert.equal(wire.status, "rate_limited");
       assert.equal(wire.code, "rate_limited");
       assert.match(wire.requestId, /^[a-f0-9]{48}$/u);
@@ -435,8 +509,9 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
         [503, "unavailable", "current_scope"],
       ] as const) {
         const failure = { status: state, code, requestId: id };
-        await browser.evaluate("globalThis.transportReply = " +
-          JSON.stringify({ status: httpStatus, body: JSON.stringify(failure) }));
+        await browser.evaluate(
+          "globalThis.transportReply = " + JSON.stringify({ status: httpStatus, body: JSON.stringify(failure) }),
+        );
         const capabilities = calls("capabilities").length;
         await ask(questions[site]);
         await wait(state);
@@ -451,7 +526,9 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
         [{ status: 200, body: '{"unexpected":true}' }, "unavailable"],
         ["offline", "unavailable"],
       ] as const) {
-        await browser.evaluate("globalThis.callbackResult = undefined; globalThis.transportReply = " + JSON.stringify(reply));
+        await browser.evaluate(
+          "globalThis.callbackResult = undefined; globalThis.transportReply = " + JSON.stringify(reply),
+        );
         await ask(questions[site]);
         await wait(state);
         assert.deepEqual(await received(), { status: state });
@@ -483,8 +560,15 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
       await ask(questions.climate);
       await wait("ready");
       const choose = async (route: DemoSite = "larkspur") => {
-        await browser.evaluate("(" + q("#scopes") + ").value = " + JSON.stringify(route) + "; " +
-          q("#scopes") + ".dispatchEvent(new Event('change'))");
+        await browser.evaluate(
+          "(" +
+            q("#scopes") +
+            ").value = " +
+            JSON.stringify(route) +
+            "; " +
+            q("#scopes") +
+            ".dispatchEvent(new Event('change'))",
+        );
         await browser.until(q("form") + '.getAttribute("aria-busy") === "false"', "scope selection completed");
       };
       const probes = (route: string) => calls("capabilities").filter(({ site }) => site === route).length;
@@ -594,7 +678,10 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
   try {
     const reviewed = await reviewRegressions();
     for (const site of demoSites) {
-      for (const [width, height] of [[1200, 830], [390, 844]]) {
+      for (const [width, height] of [
+        [1200, 830],
+        [390, 844],
+      ]) {
         for (const theme of ["light", "dark"]) {
           const cold = await navigate(site, theme, width, height);
           await open();
@@ -616,18 +703,28 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
             assert.ok(sizing[2] > sizing[1]);
             await focus("#resize");
             await browser.key("End");
-            assert.ok(await size() <= width - 48);
+            assert.ok((await size()) <= width - 48);
             await browser.key("Home");
             assert.equal(await size(), 340);
           } else {
             assert.equal(await browser.evaluate(pane + '.matches(":modal")'), true);
-            assert.deepEqual(await browser.evaluate(
-              "(() => { const box = " + pane + ".getBoundingClientRect(); return [box.x,box.y,box.width,box.height]; })()"),
-            [0, 0, width, height]);
+            assert.deepEqual(
+              await browser.evaluate(
+                "(() => { const box = " +
+                  pane +
+                  ".getBoundingClientRect(); return [box.x,box.y,box.width,box.height]; })()",
+              ),
+              [0, 0, width, height],
+            );
           }
           const ax = await browser.send<{ nodes: { role: { value: string }; name?: { value: string } }[] }>(
-            "Accessibility.getFullAXTree");
-          for (const role of ["dialog", "textbox", "status"]) assert.ok(ax.nodes.some((node) => node.role.value === role), role);
+            "Accessibility.getFullAXTree",
+          );
+          for (const role of ["dialog", "textbox", "status"])
+            assert.ok(
+              ax.nodes.some((node) => node.role.value === role),
+              role,
+            );
           assert.ok(ax.nodes.some(({ role, name }) => role.value === "button" && name?.value === "Close chat"));
           await ask(questions[site]);
           await browser.until(result + "?.includes('Verified response')", "verified response");
@@ -660,9 +757,24 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
           await browser.until('document.activeElement?.id === "ask-widget"', "focus returned after Escape");
           assert.equal(calls("sessions").length, deletes + 1);
           assert.ok(net().some((line) => line.includes(paths[site] + "widget.v1.js")));
-          matrix.push({ site, theme, width, height, cold, activated: net().filter((entry) => !cold.includes(entry)),
-            accessibility: ["named dialog", "textbox", "live status", "close button", "keyboard activation and focus return"],
-            sizing, citation: "archive reference and verified quote", reset: "DELETE with caller" });
+          matrix.push({
+            site,
+            theme,
+            width,
+            height,
+            cold,
+            activated: net().filter((entry) => !cold.includes(entry)),
+            accessibility: [
+              "named dialog",
+              "textbox",
+              "live status",
+              "close button",
+              "keyboard activation and focus return",
+            ],
+            sizing,
+            citation: "archive reference and verified quote",
+            reset: "DELETE with caller",
+          });
         }
       }
     }
@@ -671,8 +783,14 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
     const set = preview.scenario.setMode;
     await navigate(site, "light", 390, 844, preview.origin, "zh");
     await open();
-    assert.equal(await browser.evaluate("(() => { const range = document.createRange(); range.selectNodeContents(" +
-      q("#send") + "); return range.getClientRects().length; })()"), 1);
+    assert.equal(
+      await browser.evaluate(
+        "(() => { const range = document.createRange(); range.selectNodeContents(" +
+          q("#send") +
+          "); return range.getClientRects().length; })()",
+      ),
+      1,
+    );
     await ask(questions.chineseLarkspur);
     await browser.until(result + "?.includes('虚构的云雀互助理赔简报')", "Chinese question and verified text");
     assert.equal(calls("questions").at(-1)?.question?.question, questions.chineseLarkspur);
@@ -688,9 +806,15 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
     await navigate(site, "dark", 1200, 830);
     await open();
     set(site, "draft");
-    await browser.evaluate("globalThis.draftWasRendered = false; new MutationObserver(() => {" +
-      "if (" + result + "?.includes('UNVERIFIED DRAFT SENTINEL')) globalThis.draftWasRendered = true;" +
-      "}).observe(" + q("#result") + ", { subtree: true, childList: true, characterData: true })");
+    await browser.evaluate(
+      "globalThis.draftWasRendered = false; new MutationObserver(() => {" +
+        "if (" +
+        result +
+        "?.includes('UNVERIFIED DRAFT SENTINEL')) globalThis.draftWasRendered = true;" +
+        "}).observe(" +
+        q("#result") +
+        ", { subtree: true, childList: true, characterData: true })",
+    );
     await ask(questions[site]);
     await wait("unavailable");
     await expectNoResult();
@@ -746,7 +870,10 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
     await hostClick('nav a[href="#coverage"]');
     assert.equal(await text("location.hash"), "#coverage");
     await hostClick("#more");
-    await browser.until('document.querySelectorAll("#publication-list article").length === 2', "lazy pagination during outage");
+    await browser.until(
+      'document.querySelectorAll("#publication-list article").length === 2',
+      "lazy pagination during outage",
+    );
     set(site, "healthy");
     await click("#retry");
     await wait("ready");
@@ -810,8 +937,16 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
     await wait("unavailable");
     await expectNoResult();
 
-    let realHttp: { climate: string; english: string; chinese: string; network: string[];
-      invalidFollowUp: { httpStatus: number; turns: number[]; reusedSession: boolean }; committedReopen: string } | undefined;
+    let realHttp:
+      | {
+          climate: string;
+          english: string;
+          chinese: string;
+          network: string[];
+          invalidFollowUp: { httpStatus: number; turns: number[]; reusedSession: boolean };
+          committedReopen: string;
+        }
+      | undefined;
     if (climateApi) {
       const actual = await startPreview(port, climateApi);
       try {
@@ -830,8 +965,10 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
           };
         })()`);
         const verifiedTurns = () => browser.evaluate<number>(shadow + '.querySelectorAll("#result .turn").length');
-        const citationPaths = () => browser.requests.filter(({ method, url }) =>
-          method === "GET" && url.startsWith(climateApi + "/v1/sites/climate/evidence/")).map(({ url }) => url);
+        const citationPaths = () =>
+          browser.requests
+            .filter(({ method, url }) => method === "GET" && url.startsWith(climateApi + "/v1/sites/climate/evidence/"))
+            .map(({ url }) => url);
         const originalProof = citationPaths().at(-1);
         assert.ok(originalProof);
         const oversized = "汉".repeat(1500);
@@ -843,7 +980,9 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
         assert.equal(httpStatus, 413);
         assert.equal(await text(q("#outcome .turn-question") + ".textContent"), oversized);
         assert.match(await text(q("#outcome .turn-status") + ".textContent"), /被拒绝/u);
-        const activeCitations = await browser.evaluate<number>(shadow + '.querySelectorAll(".citation:not([hidden])").length');
+        const activeCitations = await browser.evaluate<number>(
+          shadow + '.querySelectorAll(".citation:not([hidden])").length',
+        );
         if (activeCitations) {
           await evidence();
           assert.equal(citationPaths().at(-1), originalProof);
@@ -851,12 +990,18 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
         }
         await reopenCommittedQuestion();
         turns.push(await verifiedTurns());
-        const posts = browser.requests.filter(({ method, url, postData }) =>
-          method === "POST" && url === climateApi + "/v1/sites/climate/questions" && postData)
+        const posts = browser.requests
+          .filter(
+            ({ method, url, postData }) =>
+              method === "POST" && url === climateApi + "/v1/sites/climate/questions" && postData,
+          )
           .map(({ postData }) => JSON.parse(postData!) as { question: string; session?: string });
         const priorSession = new URL(originalProof).pathname.split("/").at(-2);
-        const sameSession = Boolean(priorSession && posts.find(({ question }) => question === oversized)?.session === priorSession &&
-          posts.find(({ question }) => question === questions.followUp)?.session === priorSession);
+        const sameSession = Boolean(
+          priorSession &&
+          posts.find(({ question }) => question === oversized)?.session === priorSession &&
+          posts.find(({ question }) => question === questions.followUp)?.session === priorSession,
+        );
         assert.equal(sameSession, true);
         assert.deepEqual(turns, [1, 1, 2]);
         assert.equal(activeCitations, 1);
@@ -867,28 +1012,60 @@ export async function checkBrowser(preview: Preview, executable?: string, climat
         await wait("insufficient_evidence");
         assert.equal(await browser.evaluate(shadow + '.querySelectorAll("#result .turn").length'), 2);
         assert.equal(await browser.evaluate(shadow + '.querySelectorAll(".citation:not([hidden])").length'), 1);
-        assert.ok(browser.requests.some(({ method, url, postData }) =>
-          method === "POST" && url === climateApi + "/v1/sites/climate/questions" &&
-          postData && JSON.parse(postData).question === questions.chineseClimate));
+        assert.ok(
+          browser.requests.some(
+            ({ method, url, postData }) =>
+              method === "POST" &&
+              url === climateApi + "/v1/sites/climate/questions" &&
+              postData &&
+              JSON.parse(postData).question === questions.chineseClimate,
+          ),
+        );
         assert.match(await text(q("#status") + ".textContent"), /没有足够证据/u);
         assert.equal(await text(q("#outcome .turn-question") + ".textContent"), questions.chineseClimate);
         assert.match(await text(q("#outcome .turn-status") + ".textContent"), /没有足够证据/u);
-        realHttp = { climate: "local #22 offline.ts service", english: "verified answer, quotation and session follow-up",
-          chinese: "original Unicode question reached v1; localized insufficient-evidence response", network: net(),
+        realHttp = {
+          climate: "local #22 offline.ts service",
+          english: "verified answer, quotation and session follow-up",
+          chinese: "original Unicode question reached v1; localized insufficient-evidence response",
+          network: net(),
           invalidFollowUp: { httpStatus, turns, reusedSession: sameSession },
-          committedReopen: "same v1 session, two visible turns, only the newest revalidated citation" };
+          committedReopen: "same v1 session, two visible turns, only the newest revalidated citation",
+        };
       } finally {
         await actual.close();
       }
     }
 
-    return { product: browser.product, matrix, reviewed, realHttp: realHttp ?? "not requested", fictionalUnicode: "verified answer and citation",
-      offlineFailures: ["draft rejected without flash", "unexpected scope and first-POST release rejected", "unsafe link and markup",
-        "missing URL", "approved link and locator", "conflicting evidence", "clarification", "quota", "outage with host still usable",
-        "historical correction and explicit transition", "reset during citation race", "source revocation", "release revocation"],
-      demonstratedFailure: { response: 503, widget: "unavailable with retry", host: ["filters", "globe", "navigation", "pagination"] },
+    return {
+      product: browser.product,
+      matrix,
+      reviewed,
+      realHttp: realHttp ?? "not requested",
+      fictionalUnicode: "verified answer and citation",
+      offlineFailures: [
+        "draft rejected without flash",
+        "unexpected scope and first-POST release rejected",
+        "unsafe link and markup",
+        "missing URL",
+        "approved link and locator",
+        "conflicting evidence",
+        "clarification",
+        "quota",
+        "outage with host still usable",
+        "historical correction and explicit transition",
+        "reset during citation race",
+        "source revocation",
+        "release revocation",
+      ],
+      demonstratedFailure: {
+        response: 503,
+        widget: "unavailable with retry",
+        host: ["filters", "globe", "navigation", "pagination"],
+      },
       sessionHistory: "Current question and prior verified turns; only newest citation; revalidated on reopening",
-      storage: "No local or session storage, cookies, IndexedDB, or cache entries" };
+      storage: "No local or session storage, cookies, IndexedDB, or cache entries",
+    };
   } finally {
     await browser.close();
   }

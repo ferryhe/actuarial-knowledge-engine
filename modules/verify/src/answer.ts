@@ -2,8 +2,23 @@ import { contentDigest, scopeDigest, sha256 } from "../../../contracts/v1/src/in
 import type { Scope } from "../../../contracts/v1/src/index.ts";
 import { query_calendar } from "../../../domains/climate/src/index.ts";
 import type { QueryRequest } from "../../../domains/climate/src/index.ts";
-import { checkedScope, digest, equal, evidence, integer, lastDay, localPath, object, permitted, pinned, registry,
-  requireCheck, VerifyError, visible, word } from "./evidence.ts";
+import {
+  checkedScope,
+  digest,
+  equal,
+  evidence,
+  integer,
+  lastDay,
+  localPath,
+  object,
+  permitted,
+  pinned,
+  registry,
+  requireCheck,
+  VerifyError,
+  visible,
+  word,
+} from "./evidence.ts";
 import type { Citation, Location, ObservedEvidence, RegistryApproval } from "./evidence.ts";
 import { assess } from "./reviewer.ts";
 import type { Assertion, Reviewer, VerdictName } from "./reviewer.ts";
@@ -17,8 +32,14 @@ type Read = { receiptId: string; citation: Citation };
 type DraftCitation = Read & { language?: string; url?: string };
 type Narrative = Assertion & { id: string; citations: DraftCitation[] };
 export type AnswerRequest = { version: 1; mode: "answer"; turnId: string; assertions: Narrative[]; counts: Count[] };
-export type TurnConfig = { id: string; scope: Scope; trustedScope: Scope; approval: RegistryApproval;
-  currentScope(): Scope | null; calendar?: Calendar };
+export type TurnConfig = {
+  id: string;
+  scope: Scope;
+  trustedScope: Scope;
+  approval: RegistryApproval;
+  currentScope(): Scope | null;
+  calendar?: Calendar;
+};
 type Registry = Awaited<ReturnType<typeof registry>>;
 
 export class AnswerTurn {
@@ -57,7 +78,9 @@ export class AnswerTurn {
     return !this.#revoked;
   }
 
-  scope() { return structuredClone(this.#scope); }
+  scope() {
+    return structuredClone(this.#scope);
+  }
 
   read(location: Location): Read & { fieldText: string } {
     requireCheck(this.active(), "turn_revoked");
@@ -78,21 +101,36 @@ export class AnswerTurn {
     const observed = this.#reads.get(reference.receiptId);
     requireCheck(observed, "evidence_unread");
     requireCheck(equal(reference.citation, observed.citation), "citation_location");
-    requireCheck(reference.url === undefined || typeof reference.url === "string" &&
-      observed.citation.locator.urls.includes(reference.url), "citation_origin");
+    requireCheck(
+      reference.url === undefined ||
+        (typeof reference.url === "string" && observed.citation.locator.urls.includes(reference.url)),
+      "citation_origin",
+    );
     if (reference.language !== undefined) {
-      try { requireCheck(word(reference.language) && Intl.getCanonicalLocales(reference.language).length === 1, "citation_language"); }
-      catch { throw new VerifyError("citation_language"); }
+      try {
+        requireCheck(
+          word(reference.language) && Intl.getCanonicalLocales(reference.language).length === 1,
+          "citation_language",
+        );
+      } catch {
+        throw new VerifyError("citation_language");
+      }
     }
-    return { observed: structuredClone(observed), ...(reference.language ? { language: reference.language } : {}),
-      ...(reference.url ? { url: reference.url } : {}) };
+    return {
+      observed: structuredClone(observed),
+      ...(reference.language ? { language: reference.language } : {}),
+      ...(reference.url ? { url: reference.url } : {}),
+    };
   }
 
   async #calculate(criteria: CalendarCriteria) {
     requireCheck(this.active(), "turn_revoked");
     requireCheck(this.#calendar && this.#scope.tools.includes("query_calendar"), "calendar_unavailable");
     requireCheck(visible("public", this.#scope), "calendar_access");
-    requireCheck(object(criteria) && Object.keys(criteria).every((key) => key === "period" || key === "filters"), "calendar_filters");
+    requireCheck(
+      object(criteria) && Object.keys(criteria).every((key) => key === "period" || key === "filters"),
+      "calendar_filters",
+    );
     const { archiveDirectory, catalogPath } = this.#calendar;
     const { inputRoot: catalogSha256, inputRevision, cutoff, asOf } = this.#scope;
     const approvedThrough = cutoff.kind === "history" && cutoff.through < asOf ? cutoff.through : asOf;
@@ -101,27 +139,52 @@ export class AnswerTurn {
     const raw = JSON.parse(await pinned(resolve(this.#base, catalogPath), catalogSha256)) as {
       editions: { month: string; issue: string }[];
     };
-    requireCheck(Array.isArray(raw.editions) && raw.editions.every(({ month, issue }) => lastDay(month) && word(issue)), "calendar_catalog");
+    requireCheck(
+      Array.isArray(raw.editions) && raw.editions.every(({ month, issue }) => lastDay(month) && word(issue)),
+      "calendar_catalog",
+    );
     if (cutoff.kind === "edition") {
-      requireCheck(raw.editions.some(({ issue, month }) => issue === cutoff.ref && lastDay(month) <= approvedThrough), "calendar_scope");
+      requireCheck(
+        raw.editions.some(({ issue, month }) => issue === cutoff.ref && lastDay(month) <= approvedThrough),
+        "calendar_scope",
+      );
       edition = { mode: "exact", id: cutoff.ref };
     } else {
       const allowed = raw.editions.filter(({ month }) => lastDay(month) <= approvedThrough);
       requireCheck(allowed.length > 0 && allowed.every((row, index) => raw.editions[index] === row), "calendar_scope");
       edition = { mode: "as-known-by", id: allowed.at(-1)!.issue };
     }
-    const result = await query_calendar({ ...criteria, version: 1, archiveDirectory, catalogPath, catalogSha256,
-      reconciliationSha256: this.#approval.reconciliation.sha256, inputRevision, asOf, edition }, this.#base);
+    const result = await query_calendar(
+      {
+        ...criteria,
+        version: 1,
+        archiveDirectory,
+        catalogPath,
+        catalogSha256,
+        reconciliationSha256: this.#approval.reconciliation.sha256,
+        inputRevision,
+        asOf,
+        edition,
+      },
+      this.#base,
+    );
     requireCheck(this.active(), "turn_revoked");
-    requireCheck(result.input.outputDigests["records.jsonl"] === this.#approval.records.sha256 &&
-      result.input.outputDigests["sources.jsonl"] === this.#approval.sources.sha256 &&
-      result.selectedRecordIds.every((id) => {
-        const record = this.#registry.records.get(id);
-        return record && visible(record.access, this.#scope) && record.sourceIds.every((sourceId) => {
-          const source = this.#registry.sources.get(sourceId);
-          return source && permitted(source, this.#scope);
-        });
-      }), "calendar_registry");
+    requireCheck(
+      result.input.outputDigests["records.jsonl"] === this.#approval.records.sha256 &&
+        result.input.outputDigests["sources.jsonl"] === this.#approval.sources.sha256 &&
+        result.selectedRecordIds.every((id) => {
+          const record = this.#registry.records.get(id);
+          return (
+            record &&
+            visible(record.access, this.#scope) &&
+            record.sourceIds.every((sourceId) => {
+              const source = this.#registry.sources.get(sourceId);
+              return source && permitted(source, this.#scope);
+            })
+          );
+        }),
+      "calendar_registry",
+    );
     return { id: contentDigest([this.id, this.#scopeDigest, result]), result };
   }
 
@@ -137,8 +200,10 @@ export class AnswerTurn {
     requireCheck(recorded, "query_unobserved");
     const replayed = await this.#calculate(count.criteria);
     requireCheck(replayed.id === recorded.id && equal(replayed.result, recorded.result), "query_receipt_mismatch");
-    requireCheck(count.value === replayed.result.selectedCount && equal(count.selectedIds, replayed.result.selectedRecordIds),
-      "query_selection_mismatch");
+    requireCheck(
+      count.value === replayed.result.selectedCount && equal(count.selectedIds, replayed.result.selectedRecordIds),
+      "query_selection_mismatch",
+    );
     return replayed;
   }
 }
@@ -148,26 +213,71 @@ export async function openAnswerTurn(config: TurnConfig, base = process.cwd()) {
   const { currentScope, ...data } = config;
   const captured = structuredClone(data);
   checkedScope(captured.scope, captured.trustedScope);
-  requireCheck(!captured.calendar || object(captured.calendar) && localPath(captured.calendar.archiveDirectory) &&
-    localPath(captured.calendar.catalogPath), "calendar_config", 2);
-  const turn = new AnswerTurn({ ...captured, currentScope }, base, await registry(captured.approval, captured.scope, base));
+  requireCheck(
+    !captured.calendar ||
+      (object(captured.calendar) &&
+        localPath(captured.calendar.archiveDirectory) &&
+        localPath(captured.calendar.catalogPath)),
+    "calendar_config",
+    2,
+  );
+  const turn = new AnswerTurn(
+    { ...captured, currentScope },
+    base,
+    await registry(captured.approval, captured.scope, base),
+  );
   requireCheck(turn.active(), "turn_revoked");
   return turn;
 }
 
 function errorStatus(error: unknown): { verdict: VerdictName; reason: string } {
   const reason = error instanceof VerifyError ? error.code : "observation_unavailable";
-  return { reason, verdict: ["turn_revoked", "turn_unavailable", "evidence_unread", "query_unobserved",
-    "calendar_unavailable", "observation_unavailable", "input_unavailable"].includes(reason) ? "unavailable" : "unsupported" };
+  return {
+    reason,
+    verdict: [
+      "turn_revoked",
+      "turn_unavailable",
+      "evidence_unread",
+      "query_unobserved",
+      "calendar_unavailable",
+      "observation_unavailable",
+      "input_unavailable",
+    ].includes(reason)
+      ? "unavailable"
+      : "unsupported",
+  };
 }
 
-export async function reviewAnswer(request: AnswerRequest, turn: AnswerTurn | undefined, reviewer: Reviewer | undefined) {
-  requireCheck(word(request.turnId) && Array.isArray(request.assertions) && Array.isArray(request.counts) &&
-    request.assertions.every((row) => object(row) && word(row.id) && word(row.text) && Array.isArray(row.citations) &&
-      (row.language === undefined || word(row.language)) &&
-      (row.dimensions === undefined || object(row.dimensions) && Object.values(row.dimensions).every(word))) &&
-    request.counts.every((row) => object(row) && word(row.id) && integer(row.value) && digest(row.receiptId) &&
-      Array.isArray(row.selectedIds) && row.selectedIds.every(digest)), "answer_request", 2);
+export async function reviewAnswer(
+  request: AnswerRequest,
+  turn: AnswerTurn | undefined,
+  reviewer: Reviewer | undefined,
+) {
+  requireCheck(
+    word(request.turnId) &&
+      Array.isArray(request.assertions) &&
+      Array.isArray(request.counts) &&
+      request.assertions.every(
+        (row) =>
+          object(row) &&
+          word(row.id) &&
+          word(row.text) &&
+          Array.isArray(row.citations) &&
+          (row.language === undefined || word(row.language)) &&
+          (row.dimensions === undefined || (object(row.dimensions) && Object.values(row.dimensions).every(word))),
+      ) &&
+      request.counts.every(
+        (row) =>
+          object(row) &&
+          word(row.id) &&
+          integer(row.value) &&
+          digest(row.receiptId) &&
+          Array.isArray(row.selectedIds) &&
+          row.selectedIds.every(digest),
+      ),
+    "answer_request",
+    2,
+  );
   const entries = [...request.assertions, ...request.counts];
   requireCheck(new Set(entries.map(({ id }) => id)).size === entries.length && entries.length, "answer_ids", 2);
   const verdicts = [];
@@ -180,21 +290,33 @@ export async function reviewAnswer(request: AnswerRequest, turn: AnswerTurn | un
       requireCheck(current, "turn_unavailable");
       requireCheck(draft.citations.length, "evidence_unread");
       const observations = draft.citations.map((reference) => current.matchRead(reference));
-      requireCheck(new Set(observations.map(({ observed }) => observed.citation.id)).size === observations.length,
-        "duplicate_citation");
+      requireCheck(
+        new Set(observations.map(({ observed }) => observed.citation.id)).size === observations.length,
+        "duplicate_citation",
+      );
       for (const [index, { observed }] of observations.entries()) {
         const { receiptId } = draft.citations[index];
-        reads.set(receiptId, { receiptId, turnId: current.id, citationId: observed.citation.id,
-          sourceDigest: observed.citation.sourceDigest, field: observed.citation.field,
+        reads.set(receiptId, {
+          receiptId,
+          turnId: current.id,
+          citationId: observed.citation.id,
+          sourceDigest: observed.citation.sourceDigest,
+          field: observed.citation.field,
           bytes: Buffer.byteLength(observed.block.source.fields[observed.citation.field].text),
-          sha256: sha256(observed.block.source.fields[observed.citation.field].text) });
+          sha256: sha256(observed.block.source.fields[observed.citation.field].text),
+        });
       }
       const statement = { text, ...(dimensions ? { dimensions } : {}), ...(language ? { language } : {}) };
       const result = await assess(current.scope(), reviewer, statement, observations);
       requireCheck(current.active(), "turn_revoked");
       verdicts.push({ id, kind: "narrative", ...result });
-      if (result.verdict === "supported") acceptedAnswers.push({ id, kind: "narrative", ...statement,
-        citations: observations.map(({ observed, ...details }) => ({ ...observed.citation, ...details })) });
+      if (result.verdict === "supported")
+        acceptedAnswers.push({
+          id,
+          kind: "narrative",
+          ...statement,
+          citations: observations.map(({ observed, ...details }) => ({ ...observed.citation, ...details })),
+        });
     } catch (error) {
       verdicts.push({ id, kind: "narrative", ...errorStatus(error), references: [], requestDigest: null });
     }
@@ -203,14 +325,42 @@ export async function reviewAnswer(request: AnswerRequest, turn: AnswerTurn | un
     try {
       requireCheck(current, "turn_unavailable");
       const { id: receiptId, result } = await current.matchCount(count);
-      const { input, localDay, edition, period, filters, periodTotals, categoryTotals, selectedCount, selectedRecordIds,
-        selectedNativeKeys } = result;
-      const calculation = { input, localDay, edition, period, filters, periodTotals, categoryTotals, selectedCount,
-        selectedRecordIds, selectedNativeKeys, receiptId };
+      const {
+        input,
+        localDay,
+        edition,
+        period,
+        filters,
+        periodTotals,
+        categoryTotals,
+        selectedCount,
+        selectedRecordIds,
+        selectedNativeKeys,
+      } = result;
+      const calculation = {
+        input,
+        localDay,
+        edition,
+        period,
+        filters,
+        periodTotals,
+        categoryTotals,
+        selectedCount,
+        selectedRecordIds,
+        selectedNativeKeys,
+        receiptId,
+      };
       reads.set(receiptId, { ...calculation, turnId: current.id });
       acceptedAnswers.push({ id: count.id, kind: "count", value: selectedCount, calculation });
-      verdicts.push({ id: count.id, kind: "count", verdict: "supported", reason: "reproduced_full_selection",
-        references: [], requestDigest: null, receiptId });
+      verdicts.push({
+        id: count.id,
+        kind: "count",
+        verdict: "supported",
+        reason: "reproduced_full_selection",
+        references: [],
+        requestDigest: null,
+        receiptId,
+      });
     } catch (error) {
       verdicts.push({ id: count.id, kind: "count", ...errorStatus(error), references: [], requestDigest: null });
     }
@@ -220,12 +370,17 @@ export async function reviewAnswer(request: AnswerRequest, turn: AnswerTurn | un
     acceptedAnswers.length = 0;
     reads.clear();
     for (const verdict of verdicts) {
-      Object.assign(verdict, { verdict: "unavailable", reason: current ? "turn_revoked" : "turn_unavailable",
-        references: [], requestDigest: null });
+      Object.assign(verdict, {
+        verdict: "unavailable",
+        reason: current ? "turn_revoked" : "turn_unavailable",
+        references: [],
+        requestDigest: null,
+      });
     }
   }
   const failed = verdicts.some(({ verdict }) => verdict !== "supported");
-  return { status: failed ? "failed" as const : "ok" as const,
+  return {
+    status: failed ? ("failed" as const) : ("ok" as const),
     coverage: { assertions: request.assertions.length, counts: request.counts.length },
     rows: {
       "corrections.jsonl": [],

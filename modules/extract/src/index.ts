@@ -37,8 +37,13 @@ function exclusion(source: Source, request: ExtractRequest, selected: ReadonlySe
   if (selected && !selected.has(source.id)) return "source_not_selected";
   if (!scope.visibility.some((access) => access === source.access)) return "source_access";
   const date = source.date.status === "known" && lastDay(source.date.value);
-  if (!date || date > scope.asOf || (scope.cutoff.kind === "history" && date > scope.cutoff.through) ||
-      (scope.cutoff.kind === "edition" && source.edition !== scope.cutoff.ref)) return "source_date_or_edition";
+  if (
+    !date ||
+    date > scope.asOf ||
+    (scope.cutoff.kind === "history" && date > scope.cutoff.through) ||
+    (scope.cutoff.kind === "edition" && source.edition !== scope.cutoff.ref)
+  )
+    return "source_date_or_edition";
   return "";
 }
 
@@ -46,9 +51,7 @@ function sourceKey(source: Source): string {
   return canonical([source.nativeKey, source.revision, source.id]);
 }
 
-export async function extract(
-  input: ExtractRequest, output: string, base = process.cwd(), invoke = invokeClaude,
-) {
+export async function extract(input: ExtractRequest, output: string, base = process.cwd(), invoke = invokeClaude) {
   const request = structuredClone(input);
   checkRequest(request);
   const target = resolve(output);
@@ -64,14 +67,15 @@ export async function extract(
   const receipts: BatchRead[] = [];
   const files = new Map<string, string>();
   let failed = false;
-  const order = (a: string, b: string) => a < b ? -1 : a === b ? 0 : 1;
+  const order = (a: string, b: string) => (a < b ? -1 : a === b ? 0 : 1);
 
   for (const source of sources.sort((left, right) => order(sourceKey(left), sourceKey(right)))) {
     const sourceId = source.id;
     const { revision, digest: sourceDigest, nativeKey } = source;
     const records = (bySource.get(sourceId) ?? [])
       .filter((record) => request.scope.visibility.some((access) => access === record.access))
-      .map(({ id, revision }) => ({ id, revision })).sort((left, right) => order(left.id, right.id));
+      .map(({ id, revision }) => ({ id, revision }))
+      .sort((left, right) => order(left.id, right.id));
     const baseRow = { sourceId, revision, sourceDigest, nativeKey, records };
     const excludedReason = excluded.get(sourceId);
     if (excludedReason) {
@@ -82,13 +86,21 @@ export async function extract(
     const { fields, batches } = plan(source, request);
     const completed = [];
     const sourceReads: BatchRead[] = [];
-    const confirmedFields = new Map<string, { bytes: number; hash: ReturnType<typeof createHash>; contiguous: boolean }>();
+    const confirmedFields = new Map<
+      string,
+      { bytes: number; hash: ReturnType<typeof createHash>; contiguous: boolean }
+    >();
     let status: State = "empty";
     let reason = fields.length ? "no_nonempty_fields" : "no_authorized_fields";
     for (const batch of batches) {
       const report: BatchRead = {
-        batchId: batch.id, sourceId, revision, parts: batch.parts.map(partLocation), covered: false,
-        status: "failed", reason: "missing_replay",
+        batchId: batch.id,
+        sourceId,
+        revision,
+        parts: batch.parts.map(partLocation),
+        covered: false,
+        status: "failed",
+        reason: "missing_replay",
       };
       sourceReads.push(report);
       const recording = Object.hasOwn(replay, batch.id) ? replay[batch.id] : undefined;
@@ -96,7 +108,9 @@ export async function extract(
       let result: ModelResult;
       try {
         result = await invoke(modelRequest(batch, source, request, schema), {
-          mode: "replay", replay: recording, metering: request.provider.metering,
+          mode: "replay",
+          replay: recording,
+          metering: request.provider.metering,
         });
       } catch {
         report.reason = "provider_exception";
@@ -108,8 +122,12 @@ export async function extract(
         report.reason = result.status;
         continue;
       }
-      if (receipt?.mode !== "replay" || receipt.task !== "extract" || receipt.model !== request.provider.model ||
-          receipt.requestDigest !== recording.requestDigest) {
+      if (
+        receipt?.mode !== "replay" ||
+        receipt.task !== "extract" ||
+        receipt.model !== request.provider.model ||
+        receipt.requestDigest !== recording.requestDigest
+      ) {
         report.reason = "unbound_replay";
         continue;
       }
@@ -144,7 +162,8 @@ export async function extract(
     const incomplete = sourceReads.find((read) => read.status === "failed");
     const readFields = fields.map((field) => {
       const read = confirmedFields.get(field.field);
-      const verified = read ? read.contiguous && read.bytes === field.bytes && read.hash.digest("hex") === field.sha256
+      const verified = read
+        ? read.contiguous && read.bytes === field.bytes && read.hash.digest("hex") === field.sha256
         : field.bytes === 0;
       return { ...field, confirmedBytes: read?.bytes ?? 0, verified };
     });
@@ -156,12 +175,30 @@ export async function extract(
       status = completed.some(({ draft }) => draft.claims.length || draft.questions.length) ? "complete" : "empty";
       reason = status === "empty" ? completed.map(({ draft }) => draft.emptyReason).join(" / ") : "";
       for (const { batch, draft } of completed) {
-        const location = { id: sourceId, nativeKey, revision, digest: sourceDigest, edition: source.edition,
-          date: source.date, publication: source.publication, locator: locator(source), records };
-        files.set("draft/" + batch.id + ".json", canonical({
-          batchId: batch.id, source: location, parts: batch.parts.map(partLocation), status: "proposal",
-          claims: draft.claims, evidence: draft.evidence, openQuestions: draft.questions, emptyReason: draft.emptyReason,
-        }));
+        const location = {
+          id: sourceId,
+          nativeKey,
+          revision,
+          digest: sourceDigest,
+          edition: source.edition,
+          date: source.date,
+          publication: source.publication,
+          locator: locator(source),
+          records,
+        };
+        files.set(
+          "draft/" + batch.id + ".json",
+          canonical({
+            batchId: batch.id,
+            source: location,
+            parts: batch.parts.map(partLocation),
+            status: "proposal",
+            claims: draft.claims,
+            evidence: draft.evidence,
+            openQuestions: draft.questions,
+            emptyReason: draft.emptyReason,
+          }),
+        );
         claims.push(...draft.claims);
         evidence.push(...draft.evidence);
         questions.push(...draft.questions);
@@ -178,15 +215,28 @@ export async function extract(
   files.set("read-receipts.jsonl", lines(receipts));
   const status = failed ? "failed" : "ok";
   const manifest = {
-    ...identity, status, scopeDigest: scopeDigest(request.scope), trustedScopeDigest: scopeDigest(request.trustedScope),
+    ...identity,
+    status,
+    scopeDigest: scopeDigest(request.scope),
+    trustedScopeDigest: scopeDigest(request.trustedScope),
     inputs: {
-      schema: request.schema.sha256, records: request.records.sha256, sources: request.sources.sha256,
-      reconciliation: request.reconciliation.sha256, replay: request.provider.replay.sha256,
+      schema: request.schema.sha256,
+      records: request.records.sha256,
+      sources: request.sources.sha256,
+      reconciliation: request.reconciliation.sha256,
+      replay: request.provider.replay.sha256,
     },
     selectedSourceIds: selected ? [...selected].sort() : null,
-    limits: request.limits, counts: { sources: coverage.length, batches: receipts.length, claims: claims.length,
-      evidence: evidence.length, openQuestions: questions.length },
-    files: [...files].sort(([left], [right]) => order(left, right))
+    limits: request.limits,
+    counts: {
+      sources: coverage.length,
+      batches: receipts.length,
+      claims: claims.length,
+      evidence: evidence.length,
+      openQuestions: questions.length,
+    },
+    files: [...files]
+      .sort(([left], [right]) => order(left, right))
       .map(([path, bytes]) => ({ path, bytes: Buffer.byteLength(bytes), sha256: sha256(bytes) })),
   };
   const runId = randomUUID();
@@ -206,6 +256,15 @@ export async function extract(
   return { status, runId, manifest: "manifest.json", contentDigest: verified.contentDigest } as const;
 }
 
-const rejection = new Set(["invalid_span", "invalid_fact", "invalid_question", "unverified_qualifier",
-  "invalid_as_of", "invalid_proposals", "unverified_status", "unverified_denominator",
-  "missing_denominator_question", "missing_empty_reason"]);
+const rejection = new Set([
+  "invalid_span",
+  "invalid_fact",
+  "invalid_question",
+  "unverified_qualifier",
+  "invalid_as_of",
+  "invalid_proposals",
+  "unverified_status",
+  "unverified_denominator",
+  "missing_denominator_question",
+  "missing_empty_reason",
+]);

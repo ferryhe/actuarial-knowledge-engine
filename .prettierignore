@@ -1,0 +1,4 @@
+fixtures/
+
+# The preview strips types from this source to produce the versioned browser asset.
+/clients/widget/src/index.ts

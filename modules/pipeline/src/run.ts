@@ -20,10 +20,13 @@ export function check(condition: unknown, code: string, exitCode: 1 | 2 | 3 | 4 
 export type Pin = { path: string; sha256: string };
 export type File = Pin & { bytes: number };
 export const digest = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
-export const natural = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-export const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
-export const word = (value: unknown): value is string => typeof value === "string" && !!value.trim() && value.isWellFormed() && !value.includes("\0");
-export const order = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+export const natural = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+export const object = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+export const word = (value: unknown): value is string =>
+  typeof value === "string" && !!value.trim() && value.isWellFormed() && !value.includes("\0");
+export const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 export const same = (left: unknown, right: unknown) => canonical(left) === canonical(right);
 export const codeOf = (error: unknown): string => {
   const known = error && typeof error === "object" && "code" in error && error.code;
@@ -37,8 +40,10 @@ export function isPin(pin: unknown): pin is Pin {
 }
 
 export function localFile(path: string) {
-  return /^[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)*$/u.test(path) &&
-    !path.split("/").some((part) => part === ".." || part === ".");
+  return (
+    /^[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)*$/u.test(path) &&
+    !path.split("/").some((part) => part === ".." || part === ".")
+  );
 }
 
 export function missing(error: unknown) {
@@ -46,7 +51,9 @@ export function missing(error: unknown) {
 }
 
 export async function exists(path: string) {
-  return lstat(path).catch((error) => { if (!missing(error)) throw error; });
+  return lstat(path).catch((error) => {
+    if (!missing(error)) throw error;
+  });
 }
 
 export async function readJson<T>(path: string): Promise<T> {
@@ -65,11 +72,14 @@ export async function readPin(base: string, pin: Pin) {
 export async function rows<T>(path: string): Promise<T[]> {
   const raw = await readFile(path, "utf8");
   check(!raw || raw.endsWith("\n"), "row_encoding");
-  return raw.split("\n").slice(0, -1).map((line) => {
-    const row: T = JSON.parse(line);
-    check(canonical(row) === line + "\n", "row_encoding");
-    return row;
-  });
+  return raw
+    .split("\n")
+    .slice(0, -1)
+    .map((line) => {
+      const row: T = JSON.parse(line);
+      check(canonical(row) === line + "\n", "row_encoding");
+      return row;
+    });
 }
 
 export async function inventory(root: string): Promise<File[]> {
@@ -113,7 +123,13 @@ export async function atomic(path: string, value: unknown) {
   }
 }
 
-type Event = { stage: string; status: "attempted" | "failed" | "ok" | "reused"; digest?: string; reason?: string; artifact?: string };
+type Event = {
+  stage: string;
+  status: "attempted" | "failed" | "ok" | "reused";
+  digest?: string;
+  reason?: string;
+  artifact?: string;
+};
 
 export class Run {
   readonly root: string;
@@ -126,8 +142,9 @@ export class Run {
   async lock(fresh: boolean) {
     if (fresh) {
       await mkdir(dirname(this.root), { recursive: true });
-      try { await mkdir(this.root); }
-      catch (error) {
+      try {
+        await mkdir(this.root);
+      } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new PipelineError("output_exists", 2);
         throw error;
       }
@@ -137,8 +154,9 @@ export class Run {
     await mkdir(locks, { recursive: true });
     check((await lstat(locks)).isDirectory(), "writer_directory");
     const marker = join(locks, String(process.pid));
-    try { await mkdir(marker); }
-    catch (error) {
+    try {
+      await mkdir(marker);
+    } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new PipelineError("writer_busy", 4);
       throw error;
     }
@@ -147,8 +165,9 @@ export class Run {
       for (const name of await readdir(locks)) {
         if (name === String(process.pid)) continue;
         check(/^[1-9][0-9]*$/u.test(name), "writer_directory");
-        try { process.kill(Number(name), 0); }
-        catch (error) {
+        try {
+          process.kill(Number(name), 0);
+        } catch (error) {
           if ((error as NodeJS.ErrnoException).code === "ESRCH") continue;
           if ((error as NodeJS.ErrnoException).code !== "EPERM") throw error;
         }
@@ -167,8 +186,10 @@ export class Run {
   }
 
   async cleanAbandoned() {
-    for (const [root, name] of [[this.root, /^\.candidate-[a-zA-Z0-9]{6}$/u],
-      [join(this.root, "stages"), /^\.stage-[a-z]+-[a-zA-Z0-9]{6}$/u]] as const) {
+    for (const [root, name] of [
+      [this.root, /^\.candidate-[a-zA-Z0-9]{6}$/u],
+      [join(this.root, "stages"), /^\.stage-[a-z]+-[a-zA-Z0-9]{6}$/u],
+    ] as const) {
       for (const entry of await readdir(root, { withFileTypes: true })) {
         if (entry.isDirectory() && name.test(entry.name)) await rm(join(root, entry.name), { recursive: true });
       }
@@ -176,8 +197,12 @@ export class Run {
   }
   async events() {
     const dir = join(this.root, "events");
-    return Promise.all((await readdir(dir)).sort(order).filter((name) => /^[0-9]{8}\.json$/u.test(name))
-      .map((name) => readJson<Event>(join(dir, name))));
+    return Promise.all(
+      (await readdir(dir))
+        .sort(order)
+        .filter((name) => /^[0-9]{8}\.json$/u.test(name))
+        .map((name) => readJson<Event>(join(dir, name))),
+    );
   }
 
   async event(event: Event) {
@@ -185,8 +210,12 @@ export class Run {
     await atomic(join(this.root, "events", String(index).padStart(8, "0") + ".json"), event);
   }
 
-  async stage(name: string, identity: unknown, work: (artifact: string) => Promise<string>,
-    audit?: (artifact: string, digest: string) => Promise<void>) {
+  async stage(
+    name: string,
+    identity: unknown,
+    work: (artifact: string) => Promise<string>,
+    audit?: (artifact: string, digest: string) => Promise<void>,
+  ) {
     const stages = join(this.root, "stages");
     const completed = join(stages, name);
     const artifact = join(completed, "artifact");
@@ -197,12 +226,15 @@ export class Run {
       try {
         check(previous.isDirectory(), "stage_directory");
         const receipt = await readJson<{ key: string; digest: string; files: File[] }>(join(completed, "receipt.json"));
-        check(receipt.key === key && digest(receipt.digest) && same(await inventory(artifact), receipt.files), "stage_integrity");
+        check(
+          receipt.key === key && digest(receipt.digest) && same(await inventory(artifact), receipt.files),
+          "stage_integrity",
+        );
         await audit?.(artifact, receipt.digest);
         verified = receipt.digest;
       } catch (error) {
         const reason = codeOf(error);
-        if (!this.recovering || await exists(join(this.root, "candidate"))) {
+        if (!this.recovering || (await exists(join(this.root, "candidate")))) {
           await this.event({ stage: name, status: "failed", reason });
           throw error;
         }
@@ -227,14 +259,22 @@ export class Run {
       await durable(join(stage, "receipt.json"), canonical({ key, digest: output, files }));
       // The bytes seen by the checker must still match before committing the checkpoint.
       check(same(await inventory(path), files), "stage_integrity");
-      check(!await exists(completed), "stage_exists");
+      check(!(await exists(completed)), "stage_exists");
       await rename(stage, completed);
       await this.event({ stage: name, status: "ok", digest: output, artifact: "stages/" + name + "/artifact" });
       return { directory: artifact, contentDigest: output };
     } catch (error) {
       const failure = "failures/" + name + "-" + randomUUID();
-      const artifact = await rename(stage, join(this.root, failure)).then(() => failure + "/artifact", () => undefined);
-      await this.event({ stage: name, status: "failed", reason: codeOf(error), ...(artifact ? { artifact } : {}) }).catch(() => {});
+      const artifact = await rename(stage, join(this.root, failure)).then(
+        () => failure + "/artifact",
+        () => undefined,
+      );
+      await this.event({
+        stage: name,
+        status: "failed",
+        reason: codeOf(error),
+        ...(artifact ? { artifact } : {}),
+      }).catch(() => {});
       throw error;
     }
   }

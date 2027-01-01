@@ -31,6 +31,12 @@ jobs:
           cache: npm
           cache-dependency-path: clean checkout with spaces/package-lock.json
       - run: npm ci
+      - name: Check lint and formatting
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '26'
+        run: |
+          npm run lint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run format:check
       - run: npm run check
       - run: npm test
       - run: npm run verify -- tools/workspace

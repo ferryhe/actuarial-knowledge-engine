@@ -6,7 +6,19 @@ import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import type { Filters, EffectiveFilters } from "../chat/src/types.ts";
-import { browseIntent, browseRecords, eventPeriod, futureCalendar, futureEventTopic, isDay, loadPublicArchive, needsSearchPlan, requestedCountry, retrieve, topicalOverview } from "./archive.ts";
+import {
+  browseIntent,
+  browseRecords,
+  eventPeriod,
+  futureCalendar,
+  futureEventTopic,
+  isDay,
+  loadPublicArchive,
+  needsSearchPlan,
+  requestedCountry,
+  retrieve,
+  topicalOverview,
+} from "./archive.ts";
 import type { Record as PublicRecord } from "./archive.ts";
 import { openBudget } from "./budget.ts";
 import { answer, browseAnswers, BudgetLimit, searchPlan } from "./model.ts";
@@ -22,7 +34,8 @@ const maxSessions = 256;
 const maxConcurrent = 3;
 const opaque = () => randomBytes(24).toString("hex");
 const handle = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{48}$/u.test(value);
-const object = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const object = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const only = (value: unknown, fields: string[]): value is Record<string, unknown> =>
   object(value) && Object.keys(value).every((key) => fields.includes(key));
 const enumList = (value: unknown, allowed: Set<string>): value is string[] =>
@@ -30,8 +43,14 @@ const enumList = (value: unknown, allowed: Set<string>): value is string[] =>
 const kinds = new Set(["updates", "events", "summary"]);
 type PublicFilters = EffectiveFilters & { dimensions: { source?: string[]; region?: string[] } };
 type Session = {
-  caller: string; origin: string | undefined; filters: PublicFilters; explicitCutoff: boolean; expires: number;
-  evidence: Map<string, Evidence>; prior: PublicRecord[]; pending?: AbortController;
+  caller: string;
+  origin: string | undefined;
+  filters: PublicFilters;
+  explicitCutoff: boolean;
+  expires: number;
+  evidence: Map<string, Evidence>;
+  prior: PublicRecord[];
+  pending?: AbortController;
 };
 
 class Failure extends Error {
@@ -67,19 +86,34 @@ async function readQuestion(req: IncomingMessage) {
   } catch {
     throw invalid("request");
   }
-  if (!only(value, ["question", "session", "transition", "filters"]) || typeof value.question !== "string" ||
-      !value.question.trim() || value.question.length > 4000 || !value.question.isWellFormed() ||
-      (value.session !== undefined && !handle(value.session)) ||
-      (value.transition !== undefined && (value.transition !== true || !handle(value.session))) ||
-      (value.filters !== undefined && !only(value.filters, ["asOf", "edition", "visibility", "recordKinds", "dimensions"]))) {
+  if (
+    !only(value, ["question", "session", "transition", "filters"]) ||
+    typeof value.question !== "string" ||
+    !value.question.trim() ||
+    value.question.length > 4000 ||
+    !value.question.isWellFormed() ||
+    (value.session !== undefined && !handle(value.session)) ||
+    (value.transition !== undefined && (value.transition !== true || !handle(value.session))) ||
+    (value.filters !== undefined &&
+      !only(value.filters, ["asOf", "edition", "visibility", "recordKinds", "dimensions"]))
+  ) {
     throw invalid("request");
   }
-  return { question: value.question.trim(), session: value.session as string | undefined,
-    transition: value.transition, filters: value.filters as Partial<Filters> | undefined };
+  return {
+    question: value.question.trim(),
+    session: value.session as string | undefined,
+    transition: value.transition,
+    filters: value.filters as Partial<Filters> | undefined,
+  };
 }
 
-export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicArchive>>, budget: ReturnType<typeof openBudget>,
-  apiKey: string, transport = fetch, now = Date.now) {
+export function createPublicChat(
+  archive: Awaited<ReturnType<typeof loadPublicArchive>>,
+  budget: ReturnType<typeof openBudget>,
+  apiKey: string,
+  transport = fetch,
+  now = Date.now,
+) {
   if (!apiKey.trim() || /[\r\n]/u.test(apiKey)) throw new Error("Provider key is unavailable");
   const sessions = new Map<string, Session>();
   const minuteSecret = randomBytes(32);
@@ -94,15 +128,25 @@ export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicAr
     const asOf = new Date(time).toISOString().slice(0, 10);
     if (requested.asOf !== undefined && (!isDay(requested.asOf) || requested.asOf > asOf)) throw denied("filters");
     if (requested.edition !== undefined && !editions.has(requested.edition)) throw denied("filters");
-    if (requested.visibility !== undefined &&
-        (!enumList(requested.visibility, new Set(["public"])) || !requested.visibility.length)) throw denied("filters");
+    if (
+      requested.visibility !== undefined &&
+      (!enumList(requested.visibility, new Set(["public"])) || !requested.visibility.length)
+    )
+      throw denied("filters");
     if (requested.recordKinds !== undefined && !enumList(requested.recordKinds, kinds)) throw denied("filters");
-    if (requested.dimensions !== undefined && (!only(requested.dimensions, ["source", "region"]) ||
-      (requested.dimensions.source !== undefined && !enumList(requested.dimensions.source, sources)) ||
-      (requested.dimensions.region !== undefined && !enumList(requested.dimensions.region, regions)))) throw denied("filters");
+    if (
+      requested.dimensions !== undefined &&
+      (!only(requested.dimensions, ["source", "region"]) ||
+        (requested.dimensions.source !== undefined && !enumList(requested.dimensions.source, sources)) ||
+        (requested.dimensions.region !== undefined && !enumList(requested.dimensions.region, regions)))
+    )
+      throw denied("filters");
     return {
-      asOf: requested.asOf ?? asOf, edition: requested.edition ?? null, visibility: ["public"],
-      recordKinds: [...requested.recordKinds ?? []].sort(), dimensions: {
+      asOf: requested.asOf ?? asOf,
+      edition: requested.edition ?? null,
+      visibility: ["public"],
+      recordKinds: [...(requested.recordKinds ?? [])].sort(),
+      dimensions: {
         ...(requested.dimensions?.source && { source: [...requested.dimensions.source].sort() }),
         ...(requested.dimensions?.region && { region: [...requested.dimensions.region].sort() }),
       },
@@ -121,10 +165,19 @@ export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicAr
       minute = bucket;
       limits.clear();
     }
-    const remote = createHmac("sha256", minuteSecret).update(req.socket.remoteAddress ?? "").digest("hex");
+    const remote = createHmac("sha256", minuteSecret)
+      .update(req.socket.remoteAddress ?? "")
+      .digest("hex");
     if (limits.size > 2_000) throw limited("rate");
-    for (const [key, max] of paid ? [["paid", 36], ["paid:" + remote, 24]] as const :
-      [["api", 360], ["api:" + remote, 180]] as const) {
+    for (const [key, max] of paid
+      ? ([
+          ["paid", 36],
+          ["paid:" + remote, 24],
+        ] as const)
+      : ([
+          ["api", 360],
+          ["api:" + remote, 180],
+        ] as const)) {
       const count = (limits.get(key) ?? 0) + 1;
       if (count > max) throw limited("rate");
       limits.set(key, count);
@@ -135,8 +188,11 @@ export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicAr
     const requestId = opaque();
     const send = (http: number, value: object) => {
       if (res.destroyed || res.writableEnded) return;
-      res.writeHead(http, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff" });
+      res.writeHead(http, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      });
       res.end(JSON.stringify(value));
     };
     const origin = req.headers.origin;
@@ -148,7 +204,10 @@ export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicAr
       if (req.method === "GET" && req.url === "/healthz") return send(200, { status: "ok" });
       if (req.method === "GET" && req.url === "/readyz") {
         const available = budget.ready();
-        return send(available ? 200 : 503, { status: available ? "ready" : "unavailable", sites: { climate: available } });
+        return send(available ? 200 : 503, {
+          status: available ? "ready" : "unavailable",
+          sites: { climate: available },
+        });
       }
 
       if (!req.url?.startsWith(prefix)) throw denied("site");
@@ -160,11 +219,21 @@ export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicAr
       const method = capabilities || evidenceRoute ? "GET" : questions ? "POST" : reset ? "DELETE" : undefined;
       if (!method) throw denied("route");
       if (req.method === "OPTIONS") {
-        const headers = req.headers["access-control-request-headers"]?.toLowerCase().split(",").map((name) => name.trim());
-        if (!origin || req.headers["access-control-request-method"] !== method ||
-            headers?.some((name) => !["authorization", "x-chat-caller", "content-type"].includes(name))) throw denied("preflight");
-        res.writeHead(204, { "Access-Control-Allow-Methods": method,
-          "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Chat-Caller", "Cache-Control": "no-store" });
+        const headers = req.headers["access-control-request-headers"]
+          ?.toLowerCase()
+          .split(",")
+          .map((name) => name.trim());
+        if (
+          !origin ||
+          req.headers["access-control-request-method"] !== method ||
+          headers?.some((name) => !["authorization", "x-chat-caller", "content-type"].includes(name))
+        )
+          throw denied("preflight");
+        res.writeHead(204, {
+          "Access-Control-Allow-Methods": method,
+          "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Chat-Caller",
+          "Cache-Control": "no-store",
+        });
         return res.end();
       }
       if (req.method !== method) throw denied("method");
@@ -172,8 +241,14 @@ export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicAr
       rate(req, time, false);
       if (capabilities) {
         if (!budget.ready()) throw unavailable("provider");
-        return send(200, { version: 1, status: "ready", site: "climate", kbId: "climate",
-          capabilities: ["single-kb", "sessions", "evidence"], snapshot });
+        return send(200, {
+          version: 1,
+          status: "ready",
+          site: "climate",
+          kbId: "climate",
+          capabilities: ["single-kb", "sessions", "evidence"],
+          snapshot,
+        });
       }
       const question = questions ? await readQuestion(req) : undefined;
       const caller = req.headers["x-chat-caller"];
@@ -182,8 +257,15 @@ export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicAr
       const previous = key ? sessions.get(key) : undefined;
       // Same-origin browser GETs can omit Origin. The original IAA session still requires its caller.
       const sameOriginEvidence = evidenceRoute && origin === undefined && previous?.origin === iaaOrigin;
-      if ((key && (!previous || (previous.origin !== origin && !sameOriginEvidence) || !handle(caller) ||
-          !timingSafeEqual(Buffer.from(previous.caller), Buffer.from(caller)))) || (!key && caller !== undefined)) throw denied("session");
+      if (
+        (key &&
+          (!previous ||
+            (previous.origin !== origin && !sameOriginEvidence) ||
+            !handle(caller) ||
+            !timingSafeEqual(Buffer.from(previous.caller), Buffer.from(caller)))) ||
+        (!key && caller !== undefined)
+      )
+        throw denied("session");
       if (reset) {
         sessions.delete(key!);
         previous!.pending?.abort(denied("session"));
@@ -198,26 +280,38 @@ export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicAr
       if (question!.transition) throw denied("transition");
       const requested = question!.filters;
       const filters = requested || !previous ? filtersFor(requested ?? {}, time) : previous.filters;
-      const explicitCutoff = requested ? requested.asOf !== undefined : previous?.explicitCutoff ?? false;
-      if (previous && (!isDeepStrictEqual(filters, previous.filters) || explicitCutoff !== previous.explicitCutoff)) throw denied("filters");
+      const explicitCutoff = requested ? requested.asOf !== undefined : (previous?.explicitCutoff ?? false);
+      if (previous && (!isDeepStrictEqual(filters, previous.filters) || explicitCutoff !== previous.explicitCutoff))
+        throw denied("filters");
       if (!budget.ready()) throw unavailable("provider");
       const direct = browseIntent(question!.question, records);
       const prior = previous?.prior ?? [];
-      let rows = direct ? browseRecords(question!.question, direct, records, filters, explicitCutoff) :
-        retrieve(records, question!.question, filters, prior, explicitCutoff);
-      const calendar = futureCalendar(question!.question) ? {
-        kind: "events" as const, country: requestedCountry(question!.question, records).country,
-      } : undefined;
-      const calendarRows = calendar ? browseRecords(question!.question, calendar, records, filters, explicitCutoff) : undefined;
-      if (calendarRows && !calendarRows.length) return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
+      let rows = direct
+        ? browseRecords(question!.question, direct, records, filters, explicitCutoff)
+        : retrieve(records, question!.question, filters, prior, explicitCutoff);
+      const calendar = futureCalendar(question!.question)
+        ? {
+            kind: "events" as const,
+            country: requestedCountry(question!.question, records).country,
+          }
+        : undefined;
+      const calendarRows = calendar
+        ? browseRecords(question!.question, calendar, records, filters, explicitCutoff)
+        : undefined;
+      if (calendarRows && !calendarRows.length)
+        return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
       if (calendar && !rows.length && futureEventTopic(question!.question, records).length) {
         const period = eventPeriod(question!.question);
-        if (period.year || period.month) return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
+        if (period.year || period.month)
+          return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
       }
-      const eventAnswers = !direct && calendar && futureEventTopic(question!.question, records).length ?
-        browseAnswers(question!.question, calendar, calendarRows!) : [];
+      const eventAnswers =
+        !direct && calendar && futureEventTopic(question!.question, records).length
+          ? browseAnswers(question!.question, calendar, calendarRows!)
+          : [];
       const needsPlan = !direct && !eventAnswers.length && needsSearchPlan(question!.question, rows, prior);
-      if (!rows.length && !eventAnswers.length && !needsPlan) return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
+      if (!rows.length && !eventAnswers.length && !needsPlan)
+        return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
       if (concurrent >= maxConcurrent || previous?.pending || (!previous && sessions.size + opening >= maxSessions)) {
         throw limited("concurrency");
       }
@@ -235,7 +329,10 @@ export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicAr
         let keywords: readonly string[] = [];
         if (needsPlan) {
           const plan = await searchPlan(question!.question, apiKey, budget, signal, transport, beforeCall);
-          if (!plan || ((topicalOverview(question!.question) || futureCalendar(question!.question)) && plan.intent !== "search")) {
+          if (
+            !plan ||
+            ((topicalOverview(question!.question) || futureCalendar(question!.question)) && plan.intent !== "search")
+          ) {
             return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
           }
           if (plan.intent === "search") {
@@ -246,15 +343,37 @@ export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicAr
             rows = browseRecords(question!.question, browse, records, filters, explicitCutoff);
           }
         }
-        if (!rows.length && !eventAnswers.length) return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
-        const results = eventAnswers.length ? eventAnswers : browse ? browseAnswers(question!.question, browse, rows) : await answer(
-          question!.question, rows, apiKey, budget, signal, transport, previous?.evidence.values() ?? [], beforeCall, keywords);
+        if (!rows.length && !eventAnswers.length)
+          return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
+        const results = eventAnswers.length
+          ? eventAnswers
+          : browse
+            ? browseAnswers(question!.question, browse, rows)
+            : await answer(
+                question!.question,
+                rows,
+                apiKey,
+                budget,
+                signal,
+                transport,
+                previous?.evidence.values() ?? [],
+                beforeCall,
+                keywords,
+              );
         if (res.destroyed) return;
         if (controller.signal.reason instanceof Failure) throw controller.signal.reason;
         if (signal.aborted) throw unavailable("timeout");
         if (previous && (sessions.get(key!) !== previous || previous.expires <= now())) throw denied("session");
         if (!results.length) return send(200, { status: "insufficient_evidence", requestId, code: "no_evidence" });
-        const entry = previous ?? { caller: opaque(), origin, filters, explicitCutoff, expires: 0, evidence: new Map(), prior: [] };
+        const entry = previous ?? {
+          caller: opaque(),
+          origin,
+          filters,
+          explicitCutoff,
+          expires: 0,
+          evidence: new Map(),
+          prior: [],
+        };
         entry.prior = results.map(({ row }) => row);
         entry.evidence = new Map();
         const answers = results.map(({ text, evidence }) => {
@@ -265,8 +384,15 @@ export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicAr
         entry.expires = now() + sessionMs;
         const session = key ?? opaque();
         sessions.set(session, entry);
-        return send(200, { status: "verified", requestId, snapshot, filters, session, answers,
-          ...(!previous && { caller: entry.caller }) });
+        return send(200, {
+          status: "verified",
+          requestId,
+          snapshot,
+          filters,
+          session,
+          answers,
+          ...(!previous && { caller: entry.caller }),
+        });
       } catch (error) {
         if (res.destroyed) return;
         if (controller.signal.reason instanceof Failure) throw controller.signal.reason;
@@ -288,12 +414,22 @@ export function createPublicChat(archive: Awaited<ReturnType<typeof loadPublicAr
       send(failure.http, { status: failure.status, requestId, code: failure.code });
     }
   }
-  const server = createServer({ requestTimeout: 15_000, headersTimeout: 8_000, connectionsCheckingInterval: 1000,
-    keepAliveTimeout: 5000, maxHeaderSize: 8192 }, (req, res) => {
-    const requestTimer = setTimeout(() => { if (!req.complete) req.destroy(); }, 5000).unref();
-    res.once("close", () => clearTimeout(requestTimer));
-    void route(req, res);
-  });
+  const server = createServer(
+    {
+      requestTimeout: 15_000,
+      headersTimeout: 8_000,
+      connectionsCheckingInterval: 1000,
+      keepAliveTimeout: 5000,
+      maxHeaderSize: 8192,
+    },
+    (req, res) => {
+      const requestTimer = setTimeout(() => {
+        if (!req.complete) req.destroy();
+      }, 5000).unref();
+      res.once("close", () => clearTimeout(requestTimer));
+      void route(req, res);
+    },
+  );
   server.maxConnections = 64;
   return server;
 }
@@ -316,13 +452,18 @@ async function main() {
   const budget = openBudget(ledger);
   const server = createPublicChat(archive, budget, key.trim());
   server.once("close", () => budget.close());
-  server.on("error", () => { process.stderr.write("Public Climate listener failed\n"); process.exitCode = 1; });
+  server.on("error", () => {
+    process.stderr.write("Public Climate listener failed\n");
+    process.exitCode = 1;
+  });
   server.listen(8787, "0.0.0.0", () => process.stdout.write("Public Climate ready on port 8787\n"));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch(() => {
-    process.stderr.write("Public Climate startup failed. Check the read-only archive and secret mounts and the initialized budget file.\n");
+    process.stderr.write(
+      "Public Climate startup failed. Check the read-only archive and secret mounts and the initialized budget file.\n",
+    );
     process.exitCode = 1;
   });
 }

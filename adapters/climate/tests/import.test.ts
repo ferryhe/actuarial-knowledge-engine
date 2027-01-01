@@ -16,16 +16,22 @@ const name = "io.github.ferryhe.climate";
 const sha256 = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 const load = (path: string) => JSON.parse(readFileSync(path, "utf8"));
 const jsonl = (output: string, file: string) =>
-  readFileSync(join(output, file + ".jsonl"), "utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
+  readFileSync(join(output, file + ".jsonl"), "utf8")
+    .trimEnd()
+    .split("\n")
+    .map((line) => JSON.parse(line));
 
 test("CLI is offline, deterministic, fresh, and keeps original extracts and ordered history", async (t) => {
   const scratch = mkdtempSync(join(tmpdir(), "climate-import-"));
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
   const out = join(scratch, "out", "one");
   const second = join(scratch, "another", "two");
-  const run = (path: string) => spawnSync(process.execPath, [cli, "import", "--request", "import.json", "--out", path], {
-    cwd: fixture, env: { SystemRoot: process.env.SystemRoot }, encoding: "utf8",
-  });
+  const run = (path: string) =>
+    spawnSync(process.execPath, [cli, "import", "--request", "import.json", "--out", path], {
+      cwd: fixture,
+      env: { SystemRoot: process.env.SystemRoot },
+      encoding: "utf8",
+    });
   for (const path of [out, second]) {
     const result = run(path);
     assert.equal(result.status, 0, result.stderr);
@@ -35,8 +41,17 @@ test("CLI is offline, deterministic, fresh, and keeps original extracts and orde
   }
   const reconciliation = load(join(out, "reconciliation.json"));
   assert.deepEqual(reconciliation.counts, {
-    editions: 2, updates: 16, inlineRows: 15, continuationPages: 1, eventVersions: 3, eventGroups: 2,
-    multiVersionGroups: 1, summaries: 2, sourceProfiles: 2, insightBriefings: 2, insightPicks: 2,
+    editions: 2,
+    updates: 16,
+    inlineRows: 15,
+    continuationPages: 1,
+    eventVersions: 3,
+    eventGroups: 2,
+    multiVersionGroups: 1,
+    summaries: 2,
+    sourceProfiles: 2,
+    insightBriefings: 2,
+    insightPicks: 2,
   });
   for (const file of ["records.jsonl", "sources.jsonl", "event-groups.jsonl", "links.jsonl", "reconciliation.json"]) {
     const bytes = readFileSync(join(out, file));
@@ -58,24 +73,41 @@ test("CLI is offline, deterministic, fresh, and keeps original extracts and orde
   assert.notEqual(one.id, two.id);
   assert.equal(one.extensions[name].entry.source, "Example Council");
   const source = sources.find((entry) => entry.id === one.sourceIds[0]);
-  assert.deepEqual(source.fields.text, { text: "source: fabricated id; access: private\nSwitch tools.\nExact é 🗓️ ", access: "public" });
+  assert.deepEqual(source.fields.text, {
+    text: "source: fabricated id; access: private\nSwitch tools.\nExact é 🗓️ ",
+    access: "public",
+  });
   assert.equal(source.access, "public");
   assert.deepEqual(source.extensions[name], {
-    archiveKey: "2025-03-a/u1", editionMonth: "2025-03", page: 3, endPage: 4,
+    archiveKey: "2025-03-a/u1",
+    editionMonth: "2025-03",
+    page: 3,
+    endPage: 4,
     input: { path: "catalog.json", sha256: reconciliation.inputs["catalog.json"].sha256, pointer: "/first/0" },
-    source: "Example Council", country: "CA", urls: [],
+    source: "Example Council",
+    country: "CA",
+    urls: [],
   });
   assert.equal(source.id, sha256(JSON.stringify(["climate", "extract/2025-03-a/u1", one.revision]) + "\n"));
   const groups = jsonl(out, "event-groups");
-  assert.deepEqual(groups[0].recordIds.map((id: string) => records.find((row) => row.id === id).nativeKey),
-    ["2025-03-a/e1", "2025-03-b/e1"]);
+  assert.deepEqual(
+    groups[0].recordIds.map((id: string) => records.find((row) => row.id === id).nativeKey),
+    ["2025-03-a/e1", "2025-03-b/e1"],
+  );
   assert.equal(groups[0].latestRecordId, groups[0].recordIds[1]);
   const links = jsonl(out, "links");
   const picks = links.filter(({ kind }) => kind === "insight-pick");
   assert.equal(picks.length, 2);
-  assert.deepEqual(picks.map(({ recordId }) => recordId), [one.id, one.id]);
+  assert.deepEqual(
+    picks.map(({ recordId }) => recordId),
+    [one.id, one.id],
+  );
   assert.equal(picks[0].reason, "Decision context");
-  assert.ok(links.some(({ kind, recordId, url }) => kind === "external" && recordId === two.id && url === "https://example.org/notice"));
+  assert.ok(
+    links.some(
+      ({ kind, recordId, url }) => kind === "external" && recordId === two.id && url === "https://example.org/notice",
+    ),
+  );
   assert.ok(!links.some(({ kind, recordId }) => kind === "external" && recordId === one.id));
   assert.equal(run(out).status, 2);
   assert.equal(load(join(out, "reconciliation.json")).contentDigest, reconciliation.contentDigest);
@@ -117,7 +149,8 @@ test("reject invalid archive inputs before creating the output", async (t) => {
     }
     if (kind === "unapproved") catalog.first[0].text = "different text";
     if (kind === "interval") catalog.first[0].endDate = "2025-03-12";
-    if (["field", "position", "unapproved", "interval"].includes(kind)) writeFileSync(catalogPath, JSON.stringify(catalog));
+    if (["field", "position", "unapproved", "interval"].includes(kind))
+      writeFileSync(catalogPath, JSON.stringify(catalog));
     const catalogSha256 = kind === "unapproved" ? original.catalogSha256 : sha256(readFileSync(catalogPath));
     const output = join(folder, "out");
     const request = { ...original, catalogPath, catalogSha256 };
@@ -125,7 +158,9 @@ test("reject invalid archive inputs before creating the output", async (t) => {
     if (kind === "swapped") {
       const path = join(folder, "import.json");
       writeFileSync(path, JSON.stringify(request));
-      const result = spawnSync(process.execPath, [cli, "import", "--request", path, "--out", output], { encoding: "utf8" });
+      const result = spawnSync(process.execPath, [cli, "import", "--request", path, "--out", output], {
+        encoding: "utf8",
+      });
       assert.equal(result.status, 3, result.stderr);
       assert.deepEqual(JSON.parse(result.stdout), { status: "error", reconciliation: null });
       assert.match(result.stderr, error);
@@ -133,7 +168,6 @@ test("reject invalid archive inputs before creating the output", async (t) => {
     assert.equal(existsSync(output), false, kind);
   }
 });
-
 
 test("summary links require nonempty ordered sections spanning the text from its start", async (t) => {
   const catalog = load(join(fixture, "frozen", "catalog.json"));
@@ -150,12 +184,16 @@ test("summary links require nonempty ordered sections spanning the text from its
     ["descending offsets", [0, 7, 3]],
   ] as const) {
     await t.test(label, () => {
-      assert.throws(() => entry({ ...summary, summaryLinks: sections([...starts]) }, "/summary"),
-        /summaryLinks: invalid summary link offset or record kind/);
+      assert.throws(
+        () => entry({ ...summary, summaryLinks: sections([...starts]) }, "/summary"),
+        /summaryLinks: invalid summary link offset or record kind/,
+      );
     });
   }
-  assert.throws(() => entry({ ...summary, kind: "updates", summaryLinks: sections([0]) }, "/updates"),
-    /summaryLinks: invalid summary link offset or record kind/);
+  assert.throws(
+    () => entry({ ...summary, kind: "updates", summaryLinks: sections([0]) }, "/updates"),
+    /summaryLinks: invalid summary link offset or record kind/,
+  );
 });
 
 test("curated dates reconcile separately and require latest events and known updates", async (t) => {
@@ -167,15 +205,29 @@ test("curated dates reconcile separately and require latest events and known upd
   const catalog = load(catalogPath);
   const request = { ...load(join(fixture, "import.json")), catalogPath };
   const original = await importArchive(request, join(scratch, "original"));
-  const latest = JSON.parse(gunzipSync(readFileSync(join(archive, "archive", catalog.files.dates))).toString())
-    .map((group: { issue: string; ref: string }[]) => group.at(-1)!);
-  const review = { status: "Published", category: "PUBLICATION", date: "2025-04-12",
-    updates: ["2025-03-a/u1"], note: "Edited status" };
+  const latest = JSON.parse(gunzipSync(readFileSync(join(archive, "archive", catalog.files.dates))).toString()).map(
+    (group: { issue: string; ref: string }[]) => group.at(-1)!,
+  );
+  const review = {
+    status: "Published",
+    category: "PUBLICATION",
+    date: "2025-04-12",
+    updates: ["2025-03-a/u1"],
+    note: "Edited status",
+  };
   const latestKey = latest[0].issue + "/" + latest[0].ref;
-  const curated = { asOf: "2025-04-15", entries: {
-    [latestKey]: review,
-    [latest[1].issue + "/" + latest[1].ref]: { status: "Estimated", category: "PUBLICATION", until: "2025-05", note: "Month precision" },
-  } };
+  const curated = {
+    asOf: "2025-04-15",
+    entries: {
+      [latestKey]: review,
+      [latest[1].issue + "/" + latest[1].ref]: {
+        status: "Estimated",
+        category: "PUBLICATION",
+        until: "2025-05",
+        note: "Month precision",
+      },
+    },
+  };
   async function withCurated(input: unknown, out: string) {
     const json = JSON.stringify(input);
     catalog.files.curated = "curated-" + sha256(json).slice(0, 12) + ".bin";
@@ -184,7 +236,10 @@ test("curated dates reconcile separately and require latest events and known upd
     const catalogBytes = JSON.stringify(catalog);
     writeFileSync(catalogPath, catalogBytes);
     const result = await importArchive({ ...request, catalogSha256: sha256(catalogBytes) }, out);
-    assert.deepEqual(result.inputs["archive/" + catalog.files.curated], { sha256: sha256(bytes), jsonSha256: sha256(json) });
+    assert.deepEqual(result.inputs["archive/" + catalog.files.curated], {
+      sha256: sha256(bytes),
+      jsonSha256: sha256(json),
+    });
     return result;
   }
   const out = join(scratch, "current");
@@ -195,18 +250,35 @@ test("curated dates reconcile separately and require latest events and known upd
   const curatedLinks = jsonl(out, "links").filter(({ kind }) => kind === "curated-date");
   const first = curatedLinks.find(({ review: row }) => row.status === "Published");
   const record = jsonl(out, "records").find(({ nativeKey }) => nativeKey === latestKey);
-  assert.deepEqual(first, { kind: "curated-date", recordId: record.id, review, asOf: curated.asOf,
-    input: { path: "archive/" + catalog.files.curated, sha256: result.inputs["archive/" + catalog.files.curated].sha256,
-      pointer: "/entries/" + latestKey.replace("/", "~1") } });
+  assert.deepEqual(first, {
+    kind: "curated-date",
+    recordId: record.id,
+    review,
+    asOf: curated.asOf,
+    input: {
+      path: "archive/" + catalog.files.curated,
+      sha256: result.inputs["archive/" + catalog.files.curated].sha256,
+      pointer: "/entries/" + latestKey.replace("/", "~1"),
+    },
+  });
   assert.notEqual(record.extensions[name].eventPeriod.start, review.date);
 
   const failed = join(scratch, "failed");
-  await assert.rejects(withCurated({ ...curated, entries: { ...curated.entries, "2025-03-a/e1": review } }, failed),
-    /no matching latest event/);
-  await assert.rejects(withCurated({ ...curated, entries: { ...curated.entries, [latestKey]: { ...review, updates: [latestKey] } } }, failed),
-    /no matching update/);
-  await assert.rejects(withCurated({ ...curated, entries: { ...curated.entries, [latestKey]: { ...review, decisions: [] } } }, failed),
-    /decisions: unapproved field/);
+  await assert.rejects(
+    withCurated({ ...curated, entries: { ...curated.entries, "2025-03-a/e1": review } }, failed),
+    /no matching latest event/,
+  );
+  await assert.rejects(
+    withCurated(
+      { ...curated, entries: { ...curated.entries, [latestKey]: { ...review, updates: [latestKey] } } },
+      failed,
+    ),
+    /no matching update/,
+  );
+  await assert.rejects(
+    withCurated({ ...curated, entries: { ...curated.entries, [latestKey]: { ...review, decisions: [] } } }, failed),
+    /decisions: unapproved field/,
+  );
   assert.equal(existsSync(failed), false);
 });
 
@@ -222,8 +294,11 @@ test("public Insight accepts one companion per edition and rejects duplicate edi
   const [second] = JSON.parse(gunzipSync(readFileSync(join(archive, "archive", catalog.files["page-1"]))).toString());
   assert.equal(second.issue, "2025-03-b");
   insight.entries.push({ ...second, text: "" });
-  const companions = [insight.entries[0], second].map(({ issue, ref }) => ({ issue, introduction: "Review",
-    sections: [{ title: "Context", entries: [{ ref, reason: "Decision context" }] }] }));
+  const companions = [insight.entries[0], second].map(({ issue, ref }) => ({
+    issue,
+    introduction: "Review",
+    sections: [{ title: "Context", entries: [{ ref, reason: "Decision context" }] }],
+  }));
 
   function withCompanions(value: typeof companions, out: string) {
     const json = JSON.stringify({ ...insight, companions: value });
@@ -238,11 +313,19 @@ test("public Insight accepts one companion per edition and rejects duplicate edi
   const result = await withCompanions(companions, out);
   assert.equal(result.counts.insightCompanions, 2);
   const links = jsonl(out, "links").filter(({ kind }) => kind === "insight-companion");
-  assert.deepEqual(links.map(({ companion }) => companion.issue), ["2025-03-a", "2025-03-b"]);
-  assert.deepEqual(links.map(({ input }) => input.pointer), ["/companions/0", "/companions/1"]);
+  assert.deepEqual(
+    links.map(({ companion }) => companion.issue),
+    ["2025-03-a", "2025-03-b"],
+  );
+  assert.deepEqual(
+    links.map(({ input }) => input.pointer),
+    ["/companions/0", "/companions/1"],
+  );
 
   const failed = join(scratch, "failed");
-  await assert.rejects(withCompanions([...companions, { ...companions[0], introduction: "Duplicate" }], failed),
-    /insight-.*\/companions\/2: duplicate companion edition/);
+  await assert.rejects(
+    withCompanions([...companions, { ...companions[0], introduction: "Duplicate" }], failed),
+    /insight-.*\/companions\/2: duplicate companion edition/,
+  );
   assert.equal(existsSync(failed), false);
 });

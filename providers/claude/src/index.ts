@@ -26,7 +26,10 @@ function retryDelay(header: string | null, attempts: number): number {
 async function send(options: LiveOptions, body: string, signal: AbortSignal) {
   const transport = options.fetch ?? globalThis.fetch;
   const response = await transport(messagesEndpoint, {
-    method: "POST", redirect: "error", body, signal,
+    method: "POST",
+    redirect: "error",
+    body,
+    signal,
     headers: { "content-type": "application/json", "anthropic-version": apiVersion, "x-api-key": options.apiKey },
   });
   if (!response.ok) {
@@ -39,8 +42,12 @@ async function send(options: LiveOptions, body: string, signal: AbortSignal) {
       if (object(envelope) && object(envelope.error)) {
         const { type, details } = envelope.error;
         if (status === 500 && type === "timeout_error") hint = "timeout";
-        if (status === 429 && object(details) &&
-            (details.error_code === "enforced_spend_limit_reached" || details.error_code === "contract_spend_limit_reached")) {
+        if (
+          status === 429 &&
+          object(details) &&
+          (details.error_code === "enforced_spend_limit_reached" ||
+            details.error_code === "contract_spend_limit_reached")
+        ) {
           hint = "spend_limit";
         }
       }
@@ -50,7 +57,7 @@ async function send(options: LiveOptions, body: string, signal: AbortSignal) {
     return { status, retryAfter, shouldRetry, hint };
   }
   try {
-    return { body: await response.json() as unknown };
+    return { body: (await response.json()) as unknown };
   } catch (error) {
     if (error instanceof SyntaxError) return { body: undefined };
     throw error;
@@ -69,7 +76,9 @@ export async function invokeClaude(request: InvokeRequest, options: InvokeOption
   let reserved;
   try {
     if (!validRequest(request)) return fail("invalid_request");
-  } catch { return fail("invalid_request"); }
+  } catch {
+    return fail("invalid_request");
+  }
   try {
     if (options.mode === "live") {
       if (!text(options.apiKey) || /[^!-~]/.test(options.apiKey) || options.model !== request.model) {
@@ -78,22 +87,33 @@ export async function invokeClaude(request: InvokeRequest, options: InvokeOption
       if (!permitted(request, options)) return fail("outbound_denied");
     } else if (options.mode !== "replay" || !digest(options.replay.requestDigest)) return fail("invalid_config");
     reserved = reservation(options.metering, request.budget.maxOutputTokens);
-  } catch { return fail("invalid_config"); }
+  } catch {
+    return fail("invalid_config");
+  }
   try {
     prepared = prepare(request, apiVersion, toolVersion);
-  } catch { return fail("invalid_request"); }
+  } catch {
+    return fail("invalid_request");
+  }
 
   receipt = {
-    mode: options.mode, provider: "anthropic", model: request.model, task: request.task,
-    apiVersion, toolVersion, promptVersion: request.prompt.version, requestDigest: prepared.requestDigest,
+    mode: options.mode,
+    provider: "anthropic",
+    model: request.model,
+    task: request.task,
+    apiVersion,
+    toolVersion,
+    promptVersion: request.prompt.version,
+    requestDigest: prepared.requestDigest,
   };
-  if (options.mode === "replay" && options.replay.requestDigest !== prepared.requestDigest) return fail("replay_mismatch");
+  if (options.mode === "replay" && options.replay.requestDigest !== prepared.requestDigest)
+    return fail("replay_mismatch");
 
   const { timeoutMs, maxCostNanoUsd, maxTotalTokens, maxOutputTokens } = request.budget;
   const deadline = started + timeoutMs;
   const expired = () => performance.now() >= deadline;
-  const fits = () => reserved.tokens <= maxTotalTokens - usage.budgetTokens &&
-    reserved.cost <= maxCostNanoUsd - usage.budgetCostNanoUsd;
+  const fits = () =>
+    reserved.tokens <= maxTotalTokens - usage.budgetTokens && reserved.cost <= maxCostNanoUsd - usage.budgetCostNanoUsd;
   const cancelled = () => options.signal?.aborted === true;
 
   const consume = (body: unknown): ModelResult => {
@@ -102,9 +122,12 @@ export async function invokeClaude(request: InvokeRequest, options: InvokeOption
     stopReason = decoded.stopReason;
     if (cancelled()) return fail("cancelled");
     if (expired()) return fail("timeout");
-    if (usage.budgetTokens > maxTotalTokens || usage.budgetCostNanoUsd > maxCostNanoUsd ||
-        usage.outputTokens > maxOutputTokens ||
-        usage.inputTokens + usage.cacheReadInputTokens + usage.cacheWriteInputTokens > options.metering.inputTokenCeiling) {
+    if (
+      usage.budgetTokens > maxTotalTokens ||
+      usage.budgetCostNanoUsd > maxCostNanoUsd ||
+      usage.outputTokens > maxOutputTokens ||
+      usage.inputTokens + usage.cacheReadInputTokens + usage.cacheWriteInputTokens > options.metering.inputTokenCeiling
+    ) {
       return fail("budget_exhausted");
     }
     if ("failure" in decoded) return fail(decoded.failure);
@@ -139,12 +162,15 @@ export async function invokeClaude(request: InvokeRequest, options: InvokeOption
       let response: Awaited<ReturnType<typeof send>> | typeof aborted | undefined;
       try {
         response = await Promise.race([send(options, prepared.serialized, signal), abort.promise]);
-      } catch { /* Transport failures lack reliable billing details. */ }
+      } catch {
+        /* Transport failures lack reliable billing details. */
+      }
       if (response && response !== aborted) {
         if ("body" in response) return consume(response.body);
         const { status, shouldRetry, hint } = response;
         retryAfter = response.retryAfter;
-        retry = shouldRetry === "true" ||
+        retry =
+          shouldRetry === "true" ||
           (shouldRetry !== "false" && hint !== "spend_limit" && [408, 429, 500, 502, 503, 504, 529].includes(status));
         if (status === 429) failure = "throttled";
         else if (status === 404) failure = "unknown_model";

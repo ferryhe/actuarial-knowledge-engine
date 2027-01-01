@@ -9,7 +9,8 @@ function options(input: string[], allowed: string[]) {
   for (let i = 0; i < input.length; i += 2) {
     const key = input[i];
     const value = input[i + 1];
-    if (!allowed.includes(key) || !value || value.startsWith("--") || parsed.has(key)) throw new Error("Invalid option: " + key);
+    if (!allowed.includes(key) || !value || value.startsWith("--") || parsed.has(key))
+      throw new Error("Invalid option: " + key);
     parsed.set(key, value);
   }
   return parsed;
@@ -28,7 +29,14 @@ async function main([command, ...args]: string[]) {
     const stop = () => void preview.close();
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
-    console.log(JSON.stringify({ status: "listening", origin: preview.origin, paths, climate: input.has("--climate-api") ? "http" : "replay" }));
+    console.log(
+      JSON.stringify({
+        status: "listening",
+        origin: preview.origin,
+        paths,
+        climate: input.has("--climate-api") ? "http" : "replay",
+      }),
+    );
     return;
   }
   if (command === "preview-test") {
@@ -43,8 +51,15 @@ async function main([command, ...args]: string[]) {
     const preview = await startPreview(0);
     try {
       const { checkBrowser } = await import("./browser-check.ts");
-      const browser = await checkBrowser(preview, input.get("--chrome"), input.get("--climate-api"), portOf(input.get("--port")));
-      const report = JSON.stringify({ version: 1, status: "passed", paths, bundle: bundle(preview.assets), browser }, null, 2) + "\n";
+      const browser = await checkBrowser(
+        preview,
+        input.get("--chrome"),
+        input.get("--climate-api"),
+        portOf(input.get("--port")),
+      );
+      const report =
+        JSON.stringify({ version: 1, status: "passed", paths, bundle: bundle(preview.assets), browser }, null, 2) +
+        "\n";
       const digest = createHash("sha256").update(report).digest("hex");
       await writeDemo(preview.assets, join(directory, "sites"));
       await writeFile(join(directory, "browser-report.json"), report, { flag: "wx" });
@@ -55,7 +70,9 @@ async function main([command, ...args]: string[]) {
     }
     return;
   }
-  throw new Error("Usage: serve [--port N] [--climate-api URL] | preview-test --request FILE --out FRESH_DIR [--chrome FILE] [--climate-api URL --port N]");
+  throw new Error(
+    "Usage: serve [--port N] [--climate-api URL] | preview-test --request FILE --out FRESH_DIR [--chrome FILE] [--climate-api URL --port N]",
+  );
 }
 
 try {

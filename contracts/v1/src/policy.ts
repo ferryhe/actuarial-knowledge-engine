@@ -1,7 +1,18 @@
 import type { ArtifactIdentity, RowTypes, Scope, Source, ValidationRequest } from "./types.ts";
 import {
-  canonical, checkSchema, compare, contentDigest, fail, isObject, latestDay, normalizedScope,
-  maxMetadata, parseJson, recordId, schemaDigest, scopeDigest,
+  canonical,
+  checkSchema,
+  compare,
+  contentDigest,
+  fail,
+  isObject,
+  latestDay,
+  normalizedScope,
+  maxMetadata,
+  parseJson,
+  recordId,
+  schemaDigest,
+  scopeDigest,
 } from "./wire.ts";
 
 export function checkMajor(value: unknown): void {
@@ -21,8 +32,9 @@ export function normalizedIdentity(identity: ArtifactIdentity): ArtifactIdentity
   return {
     ...identity,
     scope: normalizedScope(identity.scope),
-    parents: [...identity.parents].sort((left, right) =>
-      compare(left.stage, right.stage) || compare(left.contentDigest, right.contentDigest)),
+    parents: [...identity.parents].sort(
+      (left, right) => compare(left.stage, right.stage) || compare(left.contentDigest, right.contentDigest),
+    ),
   };
 }
 
@@ -45,10 +57,13 @@ export function checkScope(scope: Scope, grant: Scope): void {
       fail("SCOPE_OUTBOUND", "/expected/scope/outbound");
     }
   }
-  if (scope.outbound.some(({ provider, access }) => {
-    const rule = grant.outbound.find((entry) => entry.provider === provider);
-    return !rule || access.some((value) => !rule.access.includes(value));
-  })) fail("SCOPE_EXPANSION", "/expected/scope/outbound");
+  if (
+    scope.outbound.some(({ provider, access }) => {
+      const rule = grant.outbound.find((entry) => entry.provider === provider);
+      return !rule || access.some((value) => !rule.access.includes(value));
+    })
+  )
+    fail("SCOPE_EXPANSION", "/expected/scope/outbound");
 }
 
 export function checkRequest(value: unknown, bytes?: Uint8Array): asserts value is ValidationRequest {
@@ -71,7 +86,11 @@ export function parseRequest(bytes: Uint8Array): ValidationRequest {
 type Row = RowTypes[keyof RowTypes];
 
 export function checkRow(
-  schema: keyof RowTypes, row: unknown, identity: ArtifactIdentity, file: string, line: number,
+  schema: keyof RowTypes,
+  row: unknown,
+  identity: ArtifactIdentity,
+  file: string,
+  line: number,
 ): asserts row is Row {
   checkSchema(schema, row, "ROW_SCHEMA", file, line);
   const value = row as Row;
@@ -82,7 +101,8 @@ export function checkRow(
   if ("date" in value && value.date.status === "known") {
     const { precision, value: date } = value.date;
     const lengths = { year: 4, month: 7, day: 10 };
-    if (date.length !== lengths[precision] || latestDay(date) === undefined) fail("ROW_SCHEMA", "/date/value", file, line);
+    if (date.length !== lengths[precision] || latestDay(date) === undefined)
+      fail("ROW_SCHEMA", "/date/value", file, line);
   }
   if (schema === "Record") {
     const record = value as RowTypes["Record"];
@@ -103,13 +123,19 @@ export function checkRow(
 
 export function dateInScope(value: string, scope: Scope): boolean {
   const lastDay = latestDay(value);
-  return lastDay !== undefined && lastDay <= scope.asOf &&
-    (scope.cutoff.kind !== "history" || lastDay <= scope.cutoff.through);
+  return (
+    lastDay !== undefined &&
+    lastDay <= scope.asOf &&
+    (scope.cutoff.kind !== "history" || lastDay <= scope.cutoff.through)
+  );
 }
 
 export function sourceInScope(source: Source, scope: Scope): boolean {
-  return source.date.status === "known" && dateInScope(source.date.value, scope) &&
-    (scope.cutoff.kind !== "edition" || source.edition === scope.cutoff.ref);
+  return (
+    source.date.status === "known" &&
+    dateInScope(source.date.value, scope) &&
+    (scope.cutoff.kind !== "edition" || source.edition === scope.cutoff.ref)
+  );
 }
 
 export function visible(access: string, scope: Scope): boolean {
